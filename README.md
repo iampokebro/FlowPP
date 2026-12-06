@@ -24,8 +24,9 @@ How to Run ->
 
 you skip that x64/Debug file but Remeber to copy the appData File
 
-
+<img width="1421" height="843" alt="Screenshot 2026-10-17 104737" src="https://github.com/user-attachments/assets/041aa847-3741-48d5-a0ce-32deff2ff9e5" />
+<img width="1917" height="1015" alt="Screenshot 2026-12-07 010338" src="https://github.com/user-attachments/assets/4487a7ae-1933-4889-893a-738af8d9a50b" />
 <img width="867" height="475" alt="Screenshot 2026-11-29 115646" src="https://github.com/user-attachments/assets/5feb9079-d52e-4246-87e3-f2dbb3ed63cc" />
 <img width="777" height="497" alt="Screenshot 2026-12-07 010346" src="https://github.com/user-attachments/assets/32adbfe1-16dd-41a9-91b3-2bc1b9987e3c" />
-<img width="1917" height="1015" alt="Screenshot 2026-12-07 010338" src="https://github.com/user-attachments/assets/4487a7ae-1933-4889-893a-738af8d9a50b" />
-<img width="1421" height="843" alt="Screenshot 2026-10-17 104737" src="https://github.com/user-attachments/assets/041aa847-3741-48d5-a0ce-32deff2ff9e5" />
+
+
