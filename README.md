@@ -1,4 +1,5 @@
 # FLOW++
+COPYRIGHT hold by IAMPOKEBRO aka Himanshu Prem Singh Mahar
 A software aka new Programing Language for fast prototyping by node connection
 currently unfinished not a workable product.
 made with C++-Nano Cef For Complete Backend, And frontend is HTML, JAVASCRIPT and CSS
