@@ -1,0 +1,36 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Flow++ Beta 1.0" Manufacturer="Flow++" Version="1.0.0.0"
+           UpgradeCode="0FA7FC7A-9F0B-4AA7-B90A-342470EE782C">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Flow++ Beta 1.0 is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="Flow++ Beta 1.0" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="Flow++ Beta 1.0" />
+    </StandardDirectory>
+
+    <ComponentGroup Id="ProductFiles" Directory="INSTALLFOLDER">
+      <Files Include="dist\**" />
+    </ComponentGroup>
+
+    <ComponentGroup Id="Shortcuts" Directory="ApplicationProgramsFolder">
+      <Component Id="ApplicationShortcut" Guid="A5C1E86C-5DAD-4702-B935-55EB8EBC6D50">
+        <Shortcut Id="ApplicationStartMenuShortcut"
+                  Name="Flow++ Beta 1.0"
+                  Target="[INSTALLFOLDER]Flow++.exe"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="CleanApplicationProgramsFolder" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\Flow++\Beta1.0"
+                       Name="installed" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="MainFeature" Title="Flow++ Beta 1.0" Level="1">
+      <ComponentGroupRef Id="ProductFiles" />
+      <ComponentGroupRef Id="Shortcuts" />
+    </Feature>
+  </Package>
+</Wix>

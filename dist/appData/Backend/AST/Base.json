@@ -1,0 +1,76 @@
+{
+Kind : Function,
+Name : Addition,
+Type : int,
+Access : public,
+Parameter : [
+{
+   Type : int,
+   Name : x,
+   Constant  : false
+},
+{
+   Type : int,
+   Name : y,
+   Constant  : false
+}
+],
+Description : 
+}
+,{
+Kind : Function,
+Name : Substract,
+Type : int,
+Access : public,
+Parameter : [
+{
+   Type : int,
+   Name : x,
+   Constant  : false
+},
+{
+   Type : int,
+   Name : y,
+   Constant  : false
+}
+],
+Description : 
+}
+,{
+Kind : Function,
+Name : Multiply,
+Type : int,
+Access : public,
+Parameter : [
+{
+   Type : int,
+   Name : x,
+   Constant  : false
+},
+{
+   Type : int,
+   Name : y,
+   Constant  : false
+}
+],
+Description : 
+}
+,{
+Kind : Function,
+Name : Divide,
+Type : int,
+Access : public,
+Parameter : [
+{
+   Type : int,
+   Name : x,
+   Constant  : false
+},
+{
+   Type : int,
+   Name : y,
+   Constant  : false
+}
+],
+Description : 
+}
