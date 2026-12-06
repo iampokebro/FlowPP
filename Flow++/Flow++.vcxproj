@@ -112,13 +112,13 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
-      <AdditionalIncludeDirectories>C:\Users\as885\Desktop\CEF\Flow++\Flow++\LLVM_DIR\include;C:\Users\as885\Desktop\CEF\Flow++\Flow++\CEF_ROOT;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)LLVM_DIR\include;$(ProjectDir)CEF_ROOT;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <DisableSpecificWarnings>4146;%(DisableSpecificWarnings)</DisableSpecificWarnings>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalLibraryDirectories>C:\Users\as885\Desktop\CEF\Flow++\Flow++\LLVM_DIR\lib;C:\Users\as885\Desktop\CEF\Flow++\Flow++\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(ProjectDir)LLVM_DIR\lib;$(ProjectDir)lib\$(Configuration);$(ProjectDir)lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>libcef.lib;
 libcef_dll_wrapper.lib;
 user32.lib;
@@ -144,13 +144,13 @@ uuid.lib;libclang.lib</AdditionalDependencies>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
-      <AdditionalIncludeDirectories>C:\Users\as885\Desktop\CEF\Flow++\Flow++\LLVM_DIR\include;C:\Users\as885\Desktop\CEF\Flow++\Flow++\CEF_ROOT;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)LLVM_DIR\include;$(ProjectDir)CEF_ROOT;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <DisableSpecificWarnings>4146;%(DisableSpecificWarnings)</DisableSpecificWarnings>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalLibraryDirectories>C:\Users\as885\Desktop\CEF\Flow++\Flow++\LLVM_DIR\lib;C:\Users\as885\Desktop\CEF\Flow++\Flow++\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(ProjectDir)LLVM_DIR\lib;$(ProjectDir)lib\$(Configuration);$(ProjectDir)lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>libcef.lib;
 libcef_dll_wrapper.lib;
 user32.lib;
