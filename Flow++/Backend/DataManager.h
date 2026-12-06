@@ -35,8 +35,10 @@ public:
 		std::string Call = ExtractPhrase(querry, "Call=");
 		if (Call == "Func") defFunc(querry, respone, HMF); // normal function note
 		else if (Call == "iFunc") initSFunc(querry, respone, HSF, HMF);
-		else if (Call == "sFunc") exeSFunc(querry, respone, HSF, HMF);
+		else if (Call == "sFunc") exeSFunc(querry, respone, HSF, HMF, HMV);
+		else if (Call == "lSFunc") listSFuncs(respone, HSF);
 		else if (Call == "lSpace") LocalSpace(querry, respone, HMV);
+		else if (Call == "lSpaces") listVarSpaces(respone, HMV);
 		else if (Call == "lvSpace") LVarSpace(querry, respone, HMV);
 		else {
 			//std::cout << "No Call Defination! " << querry << "\n";

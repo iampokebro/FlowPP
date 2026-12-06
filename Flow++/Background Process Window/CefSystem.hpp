@@ -10,6 +10,8 @@
 #include "CefHandlers/ResoureFileHandler/FileResoureHandler.hpp"
 #include "CefHandlers/QuerryHandler/QuerryHandler.h"
 
+extern HWND g_mainWindow;
+
 class NanoClient : public CefClient, public CefLifeSpanHandler {
 private:
 	CefRefPtr<CefBrowser> m_browser;
@@ -20,6 +22,9 @@ public:
 
 	virtual void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
 		m_browser = browser;
+		if (g_mainWindow) {
+			PostMessage(g_mainWindow, WM_SIZE, 0, 0);
+		}
 	}
 
 	virtual void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {

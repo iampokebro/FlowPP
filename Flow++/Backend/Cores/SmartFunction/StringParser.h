@@ -10,12 +10,12 @@
 #include <cctype>
 #include <stdexcept>
 
-inline unsigned int getWordIndex(const std::string& Str, unsigned int& From) {
+inline size_t getWordIndex(const std::string& Str, size_t& From) {
     From = Str.find_first_not_of(" ,", From);
-    if (From == std::string::npos) return INT_MAX;
+    if (From == std::string::npos) return std::string::npos;
 
-    unsigned int found = Str.find_first_of(" ,", From);
-    if (found == std::string::npos) return static_cast<unsigned int>(Str.size());
+    size_t found = Str.find_first_of(" ,", From);
+    if (found == std::string::npos) return Str.size();
 
     if (found == From && Str[From] == ',') {
         return From + 1;
@@ -24,11 +24,11 @@ inline unsigned int getWordIndex(const std::string& Str, unsigned int& From) {
     return found;
 }
 
-inline std::string getWord(const std::string& Str, unsigned int& From) {
+inline std::string getWord(const std::string& Str, size_t& From) {
     if (From == std::string::npos || From >= Str.size()) return "--1";
 
-    unsigned int Last = getWordIndex(Str, From);
-    if (Last == std::string::npos || Last == UINT_MAX) return "--1";
+    size_t Last = getWordIndex(Str, From);
+    if (Last == std::string::npos) return "--1";
 
     std::string word = Str.substr(From, Last - From);
 
@@ -37,13 +37,14 @@ inline std::string getWord(const std::string& Str, unsigned int& From) {
 }
 
 inline std::vector<std::string> getWordArray(const std::string& Str) {
-    unsigned int From = 0;
+    size_t From = 0;
     std::string word = "";
     std::vector<std::string> Words;
     while (true) {
         word = getWord(Str, From);
-        if (word == "--1" || From >= Str.size()) break;
+        if (word == "--1") break;
         Words.push_back(word);
+        if (From >= Str.size()) break;
     }
 
     return Words;
@@ -66,6 +67,33 @@ inline std::string ExtractPhrase(std::string& querry, std::string value) {
     size_t end = querry.find('&', start);
     return (end == std::string::npos) ? querry.substr(start) : querry.substr(start, end - start);
 };
+
+inline std::string urlDecodeSimple(const std::string& in) {
+    std::string out;
+    out.reserve(in.size());
+    for (size_t i = 0; i < in.size(); ++i) {
+        if (in[i] == '%' && i + 2 < in.size()) {
+            auto hexVal = [](char ch) -> int {
+                if (ch >= '0' && ch <= '9') return ch - '0';
+                if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+                if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+                return -1;
+            };
+            int hi = hexVal(in[i + 1]);
+            int lo = hexVal(in[i + 2]);
+            if (hi >= 0 && lo >= 0) {
+                out.push_back(static_cast<char>((hi << 4) | lo));
+                i += 2;
+                continue;
+            }
+        } else if (in[i] == '+') {
+            out.push_back(' ');
+            continue;
+        }
+        out.push_back(in[i]);
+    }
+    return out;
+}
 
 // Helper to trim whitespace around parsed values
 inline std::string trim(const std::string& str) {

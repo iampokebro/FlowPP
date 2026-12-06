@@ -5,6 +5,11 @@
 
 #include <vector>
 
+inline bool isValidSpacePointer(const HandlerMasterVar& HMV, uintptr_t addr) {
+	if (addr == 0) return false;
+	const auto* target = reinterpret_cast<const ManagerVariable*>(addr);
+	return HMV.containsPtr(target);
+}
 
 /// querry = "Call=Func&para={1, 2, 3}&type={int, float, int}&FName=Addition"
 inline void defFunc(std::string& querry, std::string& respone, HandlerMasterFunction& HMF) {
@@ -50,17 +55,23 @@ inline void initSFunc(std::string& querry, std::string& respone, HandlerSmartFun
 		Replace(Code, "%0A", "\n");
 	}
 
+	const bool alreadyExists = HSF.Handler.find(FuncName) != HSF.Handler.end();
 	if (HSF.addFunction(FuncName, FuncGroup, retType, Imports, Code, HMF.getHandlerRef("FUNCTION"))) {
-		respone = "Successful";
+		respone = alreadyExists ? "Updated" : "Successful";
 	}
 	else respone = "Unable To Register Function";
 }
 
 ///"Call=sFunc&FName=Name&LAdress=uintptr_t"
-inline void exeSFunc(std::string& querry, std::string& respone, HandlerSmartFunction& HSF, HandlerMasterFunction& HMF) {
+inline void exeSFunc(
+	std::string& querry,
+	std::string& respone,
+	HandlerSmartFunction& HSF,
+	HandlerMasterFunction& HMF,
+	HandlerMasterVar& HMV
+) {
 	std::string FuncName = ExtractPhrase(querry, "FName=");
 	std::string ld = ExtractPhrase(querry, "LAdress=");
-
 
 	if (FuncName.empty() || ld.empty()) {
 		respone = "Missing FName or LAdress";
@@ -76,12 +87,114 @@ inline void exeSFunc(std::string& querry, std::string& respone, HandlerSmartFunc
 		return;
 	}
 
-	if (LAdress == 0) {
-		respone = "Null LAdress";
+	if (!isValidSpacePointer(HMV, LAdress)) {
+		respone = "Stale or Invalid LAdress";
 		return;
 	}
 
-	HSF.exeFunction(FuncName, LAdress, HMF.getHandlerRef("FUNCTION"), respone);
+	HSF.exeFunction(FuncName, LAdress, HMF.getHandlerRef("FUNCTION"), HMV, respone);
+}
+
+inline std::string escapeJsonStr(const std::string& s) {
+	std::string out;
+	out.reserve(s.size() + 8);
+	for (char c : s) {
+		switch (c) {
+		case '"':  out += "\\\""; break;
+		case '\\': out += "\\\\"; break;
+		case '\n': out += "\\n"; break;
+		case '\r': out += "\\r"; break;
+		case '\t': out += "\\t"; break;
+		default:   out += c; break;
+		}
+	}
+	return out;
+}
+
+///"Call=lSFunc" -> JSON list of registered SmartFunctions
+inline void listSFuncs(std::string& response, const HandlerSmartFunction& HSF) {
+	std::string json = "[";
+	bool first = true;
+	for (const auto& [name, fn] : HSF.Handler) {
+		if (!first) json += ",";
+		first = false;
+		json += "{\"Name\":\"" + escapeJsonStr(fn.FuncName) +
+			"\",\"Group\":\"" + escapeJsonStr(fn.FuncGroup) +
+			"\",\"Type\":\"" + escapeJsonStr(fn.retType) +
+			"\",\"Import\":\"" + escapeJsonStr(fn.Imports) + "\"}";
+	}
+	json += "]";
+	response = std::move(json);
+}
+
+inline std::string formatVarValue(const Var& v) {
+	switch (v.type) {
+	case static_cast<uint8_t>(VarIds::Int):    return std::to_string(v.Int);
+	case static_cast<uint8_t>(VarIds::Float):  return std::to_string(v.Float);
+	case static_cast<uint8_t>(VarIds::Double): return std::to_string(v.Double);
+	case static_cast<uint8_t>(VarIds::Char):   return std::string(1, v.Char);
+	case static_cast<uint8_t>(VarIds::Bool):   return v.Bool ? "true" : "false";
+	case static_cast<uint8_t>(VarIds::String): return v.String ? v.String : "";
+	default: return "";
+	}
+}
+
+inline std::string varTypeLower(uint8_t type) {
+	switch (type) {
+	case static_cast<uint8_t>(VarIds::Int):    return "int";
+	case static_cast<uint8_t>(VarIds::Float):  return "float";
+	case static_cast<uint8_t>(VarIds::Double): return "double";
+	case static_cast<uint8_t>(VarIds::Char):   return "char";
+	case static_cast<uint8_t>(VarIds::String): return "string";
+	case static_cast<uint8_t>(VarIds::Bool):   return "bool";
+	default: return "int";
+	}
+}
+
+inline std::string spaceVarsToJson(const ManagerVariable& space) {
+	std::string json = "[";
+	bool first = true;
+	for (const auto& [vname, v] : space.Handler) {
+		if (!first) json += ",";
+		first = false;
+		json += "{\"Name\":\"" + escapeJsonStr(vname) +
+			"\",\"Type\":\"" + varTypeLower(v.type) +
+			"\",\"Value\":\"" + escapeJsonStr(formatVarValue(v)) + "\"}";
+	}
+	json += "]";
+	return json;
+}
+
+inline void listVarSpaces(std::string& response, const HandlerMasterVar& HMV) {
+	std::string json = "[";
+	bool first = true;
+	for (const auto& [sname, spacePtr] : HMV.Handler) {
+		if (!spacePtr) continue;
+		if (!first) json += ",";
+		first = false;
+		json += "{\"Name\":\"" + escapeJsonStr(sname) +
+			"\",\"Address\":\"" + std::to_string(reinterpret_cast<uintptr_t>(spacePtr.get())) +
+			"\",\"Global\":" + (sname == "Global" ? "true" : "false") +
+			",\"Variables\":" + spaceVarsToJson(*spacePtr) + "}";
+	}
+	json += "]";
+	response = std::move(json);
+}
+
+inline bool assignVarFromString(ManagerVariable& space, const std::string& vname, uint8_t type, const std::string& val, std::string& errOut) {
+	try {
+		if (type == static_cast<uint8_t>(VarIds::Int))         space.setVar(vname, val.empty() ? 0 : std::stoi(val));
+		else if (type == static_cast<uint8_t>(VarIds::Float))  space.setVar(vname, val.empty() ? 0.0f : std::stof(val));
+		else if (type == static_cast<uint8_t>(VarIds::Double)) space.setVar(vname, val.empty() ? 0.0 : std::stod(val));
+		else if (type == static_cast<uint8_t>(VarIds::Char))   space.setVar(vname, val.empty() ? '\0' : val[0]);
+		else if (type == static_cast<uint8_t>(VarIds::String)) space.setVar(vname, val.c_str());
+		else if (type == static_cast<uint8_t>(VarIds::Bool))   space.setVar(vname, parseBool(val));
+		return true;
+	}
+	catch (const std::exception& e) {
+		errOut = std::string("Invalid value: ") + e.what();
+		return false;
+	}
 }
 
 ///Call=lSpace&SName=Local1&CMD=C;
@@ -89,11 +202,10 @@ inline void exeSFunc(std::string& querry, std::string& respone, HandlerSmartFunc
 //CMD = D delte
 //CMD = R reset
 //CMD = P pointer in uint_t
-//CMD = G get
-//CMD = S set
+//CMD = L list all spaces + vars as JSON
 inline void LocalSpace(std::string& querry, std::string& response, HandlerMasterVar& HMV) {
 	std::string cmd = ExtractPhrase(querry, "CMD=");
-	std::string sname = ExtractPhrase(querry, "SName=");
+	std::string sname = urlDecodeSimple(ExtractPhrase(querry, "SName="));
 
 	if (cmd == "C") {
 		auto it = HMV.Handler.find(sname);
@@ -113,16 +225,22 @@ inline void LocalSpace(std::string& querry, std::string& response, HandlerMaster
 		if (it == HMV.Handler.end()) {
 			return;
 		}
-		HMV.Handler[sname].Handler.clear();
+		if (it->second) {
+			it->second->clear();
+		}
 	}
 	else if (cmd == "P") {
 		auto it = HMV.Handler.find(sname);
-		if (it == HMV.Handler.end()) {
+		if (it == HMV.Handler.end() || !it->second) {
 			response = "fail";
 			return;
 		}
 
-		response = std::to_string( reinterpret_cast<uintptr_t>( &it->second ) );
+		response = std::to_string(reinterpret_cast<uintptr_t>(it->second.get()));
+	}
+	else if (cmd == "L") {
+		listVarSpaces(response, HMV);
+		return;
 	}
 
 	if (response.empty()) response = "Successful";
@@ -130,62 +248,76 @@ inline void LocalSpace(std::string& querry, std::string& response, HandlerMaster
 
 ///Call=lvSpace&SName=Local1&VName=Var1&CMD=C&Type=int&Val=4
 inline void LVarSpace(std::string& querry, std::string& response, HandlerMasterVar& HMV) {
-	std::string sname = ExtractPhrase(querry, "SName=");
-	std::string vname = ExtractPhrase(querry, "VName=");
+	std::string sname = urlDecodeSimple(ExtractPhrase(querry, "SName="));
+	if (sname.empty()) sname = "Global";
+	std::string vname = urlDecodeSimple(ExtractPhrase(querry, "VName="));
 	std::string cmd = ExtractPhrase(querry, "CMD=");
 
-
 	auto it = HMV.Handler.find(sname);
-	if (it == HMV.Handler.end()) {
+	if (it == HMV.Handler.end() || !it->second) {
 		response = "No Space Exisit " + sname;
 		return;
 	}
-	auto &space = HMV.Handler[sname];
+	auto &space = *it->second;
 
-	if (cmd == "C") {
+	if (cmd == "L") {
+		response = spaceVarsToJson(space);
+		return;
+	}
+	else if (cmd == "C") {
+		if (vname.empty()) {
+			response = "Missing VName";
+			return;
+		}
 		auto ct = space.Handler.find(vname);
 		if (ct != space.Handler.end()) {
+			response = "Variable Already Exists: " + vname;
 			return;
 		}
 
-		std::string type = ExtractPhrase(querry, "Type=");
-		std::string val = ExtractPhrase(querry, "Val=");
+		std::string type = urlDecodeSimple(ExtractPhrase(querry, "Type="));
+		std::string val = urlDecodeSimple(ExtractPhrase(querry, "Val="));
 
 		space.createVar(vname, type, false);
+		if (!val.empty()) {
+			std::string err;
+			if (!assignVarFromString(space, vname, getTypeCode(type), val, err)) {
+				response = err;
+				return;
+			}
+		}
 	}
 	else if (cmd == "D") {
-		if (!space.isVarExisits(vname)) return;
+		if (!space.isVarExisits(vname)) {
+			response = "Variable Not Found: " + vname;
+			return;
+		}
 		
-		space.Handler.erase(vname);
+		space.delVar(vname);
 	}
 	else if (cmd == "G") {
 		auto ct = space.Handler.find(vname);
 		if (ct == space.Handler.end()) {
+			response = "Variable Not Found: " + vname;
 			return;
 		}
 
-		if (ct->second.type == static_cast<uint8_t>(VarIds::Int)) response = ct->second.Int;
-		else if (ct->second.type == static_cast<uint8_t>(VarIds::Float)) response = ct->second.Float;
-		else if (ct->second.type == static_cast<uint8_t>(VarIds::Double)) response = ct->second.Double;
-		else if (ct->second.type == static_cast<uint8_t>(VarIds::Char)) response = ct->second.Char;
-		else if (ct->second.type == static_cast<uint8_t>(VarIds::String)) response = ct->second.String;
-		else if (ct->second.type == static_cast<uint8_t>(VarIds::Bool)) response = ct->second.Bool;
+		response = formatVarValue(ct->second);
 		return;
 	}
 	else if (cmd == "S") {
 		auto ct = space.Handler.find(vname);
 		if (ct == space.Handler.end()) {
+			response = "Variable Not Found: " + vname;
 			return;
 		}
 
-		std::string val = ExtractPhrase(querry, "Val=");
-
-		if (ct->second.type == static_cast<uint8_t>(VarIds::Int)) ct->second.setVar(std::stoi(val));
-		else if (ct->second.type == static_cast<uint8_t>(VarIds::Float)) ct->second.setVar(std::stof(val));
-		else if (ct->second.type == static_cast<uint8_t>(VarIds::Double)) ct->second.setVar(std::stod(val));
-		else if (ct->second.type == static_cast<uint8_t>(VarIds::Char)) ct->second.setVar(val[0]);
-		else if (ct->second.type == static_cast<uint8_t>(VarIds::String)) ct->second.setVar(val.c_str());
-		else if (ct->second.type == static_cast<uint8_t>(VarIds::Bool)) ct->second.setVar(parseBool(val));
+		std::string val = urlDecodeSimple(ExtractPhrase(querry, "Val="));
+		std::string err;
+		if (!assignVarFromString(space, vname, ct->second.type, val, err)) {
+			response = err;
+			return;
+		}
 	}
 
 	response = "Successful";

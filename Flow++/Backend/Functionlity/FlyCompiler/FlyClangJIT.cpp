@@ -1,0 +1,377 @@
+#define _CRT_SECURE_NO_WARNINGS
+#define FLY_CLANG_JIT_EXPORTS
+#include "FlyClangJIT.h"
+
+#ifdef FLOW_LLVM_NO_ZLIB_STATIC
+#include <cstdint>
+// Fallback definitions when prebuilt LLVM static archives omit third-party zlib/zstd static libs.
+extern "C" {
+    unsigned long crc32(unsigned long crc, const unsigned char* buf, unsigned int len) {
+        if (!buf) return 0UL;
+        uint32_t c = static_cast<uint32_t>(crc) ^ 0xFFFFFFFFu;
+        for (unsigned int i = 0; i < len; ++i) {
+            c ^= buf[i];
+            for (int b = 0; b < 8; ++b) {
+                c = (c >> 1) ^ (0xEDB88320u & (~(c & 1u) + 1u));
+            }
+        }
+        return static_cast<unsigned long>(c ^ 0xFFFFFFFFu);
+    }
+    unsigned long compressBound(unsigned long sourceLen) { return sourceLen + (sourceLen >> 12) + (sourceLen >> 14) + 11; }
+    int compress2(unsigned char*, unsigned long*, const unsigned char*, unsigned long, int) { return -4; /* Z_MEM_ERROR */ }
+    int uncompress(unsigned char*, unsigned long*, const unsigned char*, unsigned long) { return -4; }
+
+    struct ZSTD_CCtx_s;
+    ZSTD_CCtx_s* ZSTD_createCCtx(void) { return nullptr; }
+    size_t ZSTD_freeCCtx(ZSTD_CCtx_s*) { return 0; }
+    size_t ZSTD_CCtx_setParameter(ZSTD_CCtx_s*, int, int) { return static_cast<size_t>(-1); }
+    unsigned int ZSTD_isError(size_t code) { return code == static_cast<size_t>(-1) ? 1u : 0u; }
+    size_t ZSTD_compressBound(size_t srcSize) { return srcSize + (srcSize >> 8) + 64; }
+    size_t ZSTD_compress2(ZSTD_CCtx_s*, void*, size_t, const void*, size_t) { return static_cast<size_t>(-1); }
+    size_t ZSTD_decompress(void*, size_t, const void*, size_t) { return static_cast<size_t>(-1); }
+    const char* ZSTD_getErrorName(size_t) { return "zstd unavailable"; }
+}
+#endif
+
+#include "clang/Basic/Diagnostic.h"
+#include "clang/Basic/DiagnosticIDs.h"
+#include "clang/Basic/DiagnosticOptions.h"
+#include "clang/CodeGen/CodeGenAction.h"
+#include "clang/Driver/CreateInvocationFromArgs.h"
+#include "clang/Frontend/CompilerInstance.h"
+#include "clang/Frontend/CompilerInvocation.h"
+#include "clang/Frontend/FrontendOptions.h"
+#include "clang/Frontend/TextDiagnosticPrinter.h"
+#include "clang/Lex/PreprocessorOptions.h"
+
+#include "llvm/ExecutionEngine/Orc/AbsoluteSymbols.h"
+#include "llvm/ExecutionEngine/Orc/ExecutionUtils.h"
+#include "llvm/ExecutionEngine/Orc/LLJIT.h"
+#include "llvm/ExecutionEngine/Orc/ThreadSafeModule.h"
+#include "llvm/IR/LLVMContext.h"
+#include "llvm/IR/Module.h"
+#include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/Path.h"
+#include "llvm/Support/TargetSelect.h"
+#include "llvm/Support/VirtualFileSystem.h"
+#include "llvm/Support/raw_ostream.h"
+
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace {
+
+void writeError(char* errBuf, size_t errBufSize, const std::string& msg) {
+    if (!errBuf || errBufSize == 0) return;
+    size_t n = (msg.size() < errBufSize - 1) ? msg.size() : (errBufSize - 1);
+    std::memcpy(errBuf, msg.data(), n);
+    errBuf[n] = '\0';
+}
+
+void ensureNativeTargetInitialized() {
+    static std::once_flag flag;
+    std::call_once(flag, []() {
+        llvm::InitializeNativeTarget();
+        llvm::InitializeNativeTargetAsmPrinter();
+        llvm::InitializeNativeTargetAsmParser();
+    });
+}
+
+struct FlyJitContext {
+    std::unique_ptr<llvm::orc::LLJIT> jit;
+    std::string resourceDir;
+    std::vector<std::string> systemIncludeDirs;
+    std::mutex mtx;
+};
+
+#if defined(_WIN32)
+std::vector<std::string> discoverWindowsSystemIncludes() {
+    namespace fs = std::filesystem;
+    std::vector<std::string> dirs;
+    std::error_code ec;
+
+    // 1. Respect INCLUDE env var if already configured
+    if (const char* incEnv = std::getenv("INCLUDE"); incEnv && incEnv[0] != '\0') {
+        std::string envStr(incEnv);
+        size_t pos = 0;
+        while (pos < envStr.size()) {
+            size_t next = envStr.find(';', pos);
+            std::string entry = (next == std::string::npos) ? envStr.substr(pos) : envStr.substr(pos, next - pos);
+            if (!entry.empty() && fs::exists(entry, ec)) {
+                dirs.push_back(entry);
+            }
+            if (next == std::string::npos) break;
+            pos = next + 1;
+        }
+        if (!dirs.empty()) return dirs;
+    }
+
+    // 2. Auto-discover latest Visual Studio MSVC STL headers
+    const fs::path vsRoots[] = {
+        "C:/Program Files/Microsoft Visual Studio",
+        "C:/Program Files (x86)/Microsoft Visual Studio"
+    };
+    fs::path bestMsvcInclude;
+    std::string bestMsvcVer;
+    for (const auto& vsRoot : vsRoots) {
+        if (!fs::is_directory(vsRoot, ec)) continue;
+        for (const auto& yearDir : fs::directory_iterator(vsRoot, ec)) {
+            if (!yearDir.is_directory(ec)) continue;
+            for (const auto& edDir : fs::directory_iterator(yearDir.path(), ec)) {
+                fs::path msvcRoot = edDir.path() / "VC" / "Tools" / "MSVC";
+                if (!fs::is_directory(msvcRoot, ec)) continue;
+                for (const auto& verDir : fs::directory_iterator(msvcRoot, ec)) {
+                    fs::path inc = verDir.path() / "include";
+                    if (fs::exists(inc / "cstdint", ec)) {
+                        std::string ver = verDir.path().filename().string();
+                        if (ver > bestMsvcVer) {
+                            bestMsvcVer = ver;
+                            bestMsvcInclude = inc;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (!bestMsvcInclude.empty()) {
+        dirs.push_back(bestMsvcInclude.generic_string());
+    }
+
+    // 3. Auto-discover latest Windows 10/11 Kits UCRT/UM/Shared headers
+    fs::path kitsRoot = "C:/Program Files (x86)/Windows Kits/10/Include";
+    fs::path bestKitDir;
+    std::string bestKitVer;
+    if (fs::is_directory(kitsRoot, ec)) {
+        for (const auto& verDir : fs::directory_iterator(kitsRoot, ec)) {
+            if (fs::exists(verDir.path() / "ucrt" / "string.h", ec)) {
+                std::string ver = verDir.path().filename().string();
+                if (ver > bestKitVer) {
+                    bestKitVer = ver;
+                    bestKitDir = verDir.path();
+                }
+            }
+        }
+    }
+    if (!bestKitDir.empty()) {
+        for (const char* sub : { "ucrt", "um", "shared" }) {
+            fs::path p = bestKitDir / sub;
+            if (fs::is_directory(p, ec)) {
+                dirs.push_back(p.generic_string());
+            }
+        }
+    }
+
+    return dirs;
+}
+#endif
+
+} // namespace
+
+extern "C" {
+
+FLY_JIT_API FlyJitHandle FlyJit_Create(const char* resourceDir, char* errBuf, size_t errBufSize) {
+    ensureNativeTargetInitialized();
+
+    auto jitExp = llvm::orc::LLJITBuilder().create();
+    if (!jitExp) {
+        writeError(errBuf, errBufSize, llvm::toString(jitExp.takeError()));
+        return nullptr;
+    }
+
+    auto ctx = std::make_unique<FlyJitContext>();
+    ctx->jit = std::move(*jitExp);
+    if (resourceDir && resourceDir[0] != '\0') {
+        ctx->resourceDir = resourceDir;
+    }
+#if defined(_WIN32)
+    ctx->systemIncludeDirs = discoverWindowsSystemIncludes();
+#endif
+
+    // Allow JIT code to resolve symbols from the current process (CRT/math/etc.)
+    auto genExp = llvm::orc::DynamicLibrarySearchGenerator::GetForCurrentProcess(
+        ctx->jit->getDataLayout().getGlobalPrefix()
+    );
+    if (!genExp) {
+        writeError(errBuf, errBufSize, llvm::toString(genExp.takeError()));
+        return nullptr;
+    }
+    ctx->jit->getMainJITDylib().addGenerator(std::move(*genExp));
+
+#if defined(_WIN32)
+    // Expose standard Windows CRT/STL DLLs and C++ allocator operators to JIT modules
+    for (const char* dll : { "ucrtbase.dll", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "kernel32.dll" }) {
+        if (auto gen = llvm::orc::DynamicLibrarySearchGenerator::Load(
+                dll, ctx->jit->getDataLayout().getGlobalPrefix())) {
+            ctx->jit->getMainJITDylib().addGenerator(std::move(*gen));
+        } else {
+            llvm::consumeError(gen.takeError());
+        }
+    }
+
+    llvm::orc::SymbolMap runtimeSyms;
+    auto& es = ctx->jit->getExecutionSession();
+    auto addSym = [&](const char* name, void* addr) {
+        runtimeSyms[es.intern(name)] = llvm::orc::ExecutorSymbolDef(
+            llvm::orc::ExecutorAddr::fromPtr(addr),
+            llvm::JITSymbolFlags::Exported
+        );
+    };
+    addSym("??2@YAPEAX_K@Z", reinterpret_cast<void*>(static_cast<void*(*)(size_t)>(&::operator new)));
+    addSym("??_U@YAPEAX_K@Z", reinterpret_cast<void*>(static_cast<void*(*)(size_t)>(&::operator new[])));
+    addSym("??3@YAXPEAX@Z", reinterpret_cast<void*>(static_cast<void(*)(void*)>(&::operator delete)));
+    addSym("??3@YAXPEAX_K@Z", reinterpret_cast<void*>(static_cast<void(*)(void*, size_t)>(&::operator delete)));
+    addSym("??_V@YAXPEAX@Z", reinterpret_cast<void*>(static_cast<void(*)(void*)>(&::operator delete[])));
+    addSym("??_V@YAXPEAX_K@Z", reinterpret_cast<void*>(static_cast<void(*)(void*, size_t)>(&::operator delete[])));
+    if (auto err = ctx->jit->getMainJITDylib().define(llvm::orc::absoluteSymbols(std::move(runtimeSyms)))) {
+        llvm::consumeError(std::move(err));
+    }
+#endif
+
+    writeError(errBuf, errBufSize, "");
+    return ctx.release();
+}
+
+FLY_JIT_API void FlyJit_Destroy(FlyJitHandle handle) {
+    if (!handle) return;
+    delete static_cast<FlyJitContext*>(handle);
+}
+
+FLY_JIT_API void* FlyJit_CompileAndLookup(
+    FlyJitHandle handle,
+    const char* unitId,
+    const char* code,
+    const char* symbolName,
+    char* errBuf,
+    size_t errBufSize
+) {
+    if (!handle || !code || !symbolName || symbolName[0] == '\0') {
+        writeError(errBuf, errBufSize, "Invalid arguments to FlyJit_CompileAndLookup");
+        return nullptr;
+    }
+
+    auto* ctx = static_cast<FlyJitContext*>(handle);
+    std::lock_guard<std::mutex> lock(ctx->mtx);
+
+    std::string diagOutput;
+    llvm::raw_string_ostream diagStream(diagOutput);
+
+    clang::DiagnosticOptions diagOpts;
+    auto* diagPrinter = new clang::TextDiagnosticPrinter(diagStream, diagOpts);
+    llvm::IntrusiveRefCntPtr<clang::DiagnosticIDs> diagID(new clang::DiagnosticIDs());
+    llvm::IntrusiveRefCntPtr<clang::DiagnosticsEngine> diags(
+        new clang::DiagnosticsEngine(diagID, diagOpts, diagPrinter, true)
+    );
+
+    auto realFS = llvm::vfs::getRealFileSystem();
+    llvm::SmallString<256> virtPath;
+    if (auto cwd = realFS->getCurrentWorkingDirectory()) {
+        virtPath = *cwd;
+    }
+    llvm::sys::path::append(virtPath, "__fly_jit_unit__.cpp");
+    const std::string virtualFile(virtPath.begin(), virtPath.end());
+
+    std::vector<const char*> args;
+    args.push_back("clang++");
+    args.push_back("-std=c++23");
+    args.push_back("-O2");
+    args.push_back("-DFLOW_SMART_FUNC_DLL");
+#if defined(_WIN32)
+    args.push_back("-fms-runtime-lib=dll");
+#endif
+    args.push_back("-fsyntax-only");
+    if (!ctx->resourceDir.empty()) {
+        args.push_back("-resource-dir");
+        args.push_back(ctx->resourceDir.c_str());
+    }
+    for (const auto& incDir : ctx->systemIncludeDirs) {
+        args.push_back("-isystem");
+        args.push_back(incDir.c_str());
+    }
+    args.push_back(virtualFile.c_str());
+
+    // Overlay in-memory source buffer so clang::createInvocation and CompilerInstance need no temp file on disk
+    auto memFS = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
+    memFS->addFile(virtualFile, 0, llvm::MemoryBuffer::getMemBufferCopy(code, virtualFile));
+    auto overlayFS = llvm::makeIntrusiveRefCnt<llvm::vfs::OverlayFileSystem>(realFS);
+    overlayFS->pushOverlay(memFS);
+
+    clang::CreateInvocationOptions invOpts;
+    invOpts.Diags = diags;
+    invOpts.VFS = overlayFS;
+
+    std::unique_ptr<clang::CompilerInvocation> inv = clang::createInvocation(args, invOpts);
+    if (!inv) {
+        diagStream.flush();
+        writeError(errBuf, errBufSize, diagOutput.empty() ? "Failed to create Clang invocation" : diagOutput);
+        return nullptr;
+    }
+
+    clang::CompilerInstance ci(std::shared_ptr<clang::CompilerInvocation>(std::move(inv)));
+    ci.setDiagnostics(diags.get());
+    ci.setVirtualFileSystem(overlayFS);
+    ci.createFileManager();
+    ci.createSourceManager();
+
+    auto llvmCtx = std::make_unique<llvm::LLVMContext>();
+    clang::EmitLLVMOnlyAction action(llvmCtx.get());
+    if (!ci.ExecuteAction(action)) {
+        diagStream.flush();
+        writeError(errBuf, errBufSize, diagOutput.empty() ? "Clang compilation failed" : diagOutput);
+        return nullptr;
+    }
+
+    std::unique_ptr<llvm::Module> mod = action.takeModule();
+    if (!mod) {
+        diagStream.flush();
+        writeError(errBuf, errBufSize, diagOutput.empty() ? "Clang produced no LLVM module" : diagOutput);
+        return nullptr;
+    }
+
+    std::string jdName = std::string("fly_fn_") + (unitId && unitId[0] ? unitId : symbolName);
+    if (auto* existingJD = ctx->jit->getJITDylibByName(jdName)) {
+        if (auto err = ctx->jit->getExecutionSession().removeJITDylib(*existingJD)) {
+            writeError(errBuf, errBufSize, llvm::toString(std::move(err)));
+            return nullptr;
+        }
+    }
+
+    auto jdExp = ctx->jit->createJITDylib(jdName);
+    if (!jdExp) {
+        writeError(errBuf, errBufSize, llvm::toString(jdExp.takeError()));
+        return nullptr;
+    }
+    llvm::orc::JITDylib& jd = *jdExp;
+
+    auto genExp = llvm::orc::DynamicLibrarySearchGenerator::GetForCurrentProcess(
+        ctx->jit->getDataLayout().getGlobalPrefix()
+    );
+    if (!genExp) {
+        writeError(errBuf, errBufSize, llvm::toString(genExp.takeError()));
+        return nullptr;
+    }
+    jd.addGenerator(std::move(*genExp));
+    jd.addToLinkOrder(ctx->jit->getMainJITDylib());
+
+    llvm::orc::ThreadSafeContext tsCtx(std::move(llvmCtx));
+    llvm::orc::ThreadSafeModule tsm(std::move(mod), tsCtx);
+    if (auto err = ctx->jit->addIRModule(jd, std::move(tsm))) {
+        writeError(errBuf, errBufSize, llvm::toString(std::move(err)));
+        return nullptr;
+    }
+
+    auto symExp = ctx->jit->lookup(jd, symbolName);
+    if (!symExp) {
+        writeError(errBuf, errBufSize, llvm::toString(symExp.takeError()));
+        return nullptr;
+    }
+
+    writeError(errBuf, errBufSize, "");
+    return symExp->toPtr<void*>();
+}
+
+} // extern "C"

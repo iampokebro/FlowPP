@@ -2,97 +2,185 @@
 
 #define _CRT_SECURE_NO_WARNINGS
 
+#include <atomic>
+#include <filesystem>
 #include <iostream>
-#include <fstream>
 #include <string>
 #include <vector>
-#include <atomic>
-#include <cstdlib>
 
-#include <windows.h>
+#if defined(_WIN32)
+  #ifndef NOMINMAX
+    #define NOMINMAX
+  #endif
+  #include <windows.h>
+#else
+  #include <dlfcn.h>
+#endif
+
 #include "../ManagerBase/ManagerBase.h"
+#include "../ManagerVariable/ManagerVariable.h"
+#include "FlyClangJIT.h"
 
 extern std::string DllFolder;
 
 struct FlyCompiler {
 private:
     inline static std::atomic<int> s_compilationCounter{ 0 };
-    std::vector<HMODULE> m_loadedModules;
 
-    // Helper using native Win32 API to find clang++ on the system PATH
-    std::string findClangBinary() {
-        char buffer[MAX_PATH];
-        DWORD result = SearchPathA(nullptr, "clang++", ".exe", MAX_PATH, buffer, nullptr);
-        if (result != 0) {
-            return std::string(buffer);
-        }
-        result = SearchPathA(nullptr, "clang", ".exe", MAX_PATH, buffer, nullptr);
-        if (result != 0) {
-            return std::string(buffer);
+    using CreateFn = FlyJitHandle(*)(const char*, char*, size_t);
+    using DestroyFn = void(*)(FlyJitHandle);
+    using CompileFn = void*(*)(FlyJitHandle, const char*, const char*, const char*, char*, size_t);
+
+#if defined(_WIN32)
+    HMODULE m_jitModule = nullptr;
+#else
+    void* m_jitModule = nullptr;
+#endif
+    FlyJitHandle m_jitHandle = nullptr;
+    CreateFn m_createFn = nullptr;
+    DestroyFn m_destroyFn = nullptr;
+    CompileFn m_compileFn = nullptr;
+
+    static std::string resolveResourceDir() {
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        const fs::path roots[] = {
+            fs::current_path(),
+            fs::current_path() / ".." / ".." / "Flow++",
+            fs::path(__FILE__).parent_path().parent_path().parent_path().parent_path()
+        };
+        for (const auto& root : roots) {
+            fs::path clangBase = root / "LLVM_DIR" / "lib" / "clang";
+            if (!fs::exists(clangBase, ec) || !fs::is_directory(clangBase, ec)) continue;
+            for (const auto& entry : fs::directory_iterator(clangBase, ec)) {
+                if (entry.is_directory(ec)) {
+                    return fs::weakly_canonical(entry.path(), ec).generic_string();
+                }
+            }
         }
         return "";
     }
 
-public:
-    ~FlyCompiler() {}
+    static std::string resolveJitLibraryPath() {
+        namespace fs = std::filesystem;
+#if defined(_WIN32)
+        const char* libName = "FlyClangJIT.dll";
+        char exePath[MAX_PATH] = {};
+        fs::path exeDir;
+        if (GetModuleFileNameA(nullptr, exePath, MAX_PATH) > 0) {
+            exeDir = fs::path(exePath).parent_path();
+        }
+#elif defined(__APPLE__)
+        const char* libName = "libFlyClangJIT.dylib";
+        fs::path exeDir;
+#else
+        const char* libName = "libFlyClangJIT.so";
+        fs::path exeDir;
+#endif
+        std::error_code ec;
+        const fs::path candidates[] = {
+            exeDir.empty() ? fs::path(libName) : (exeDir / libName),
+            fs::current_path() / libName,
+            fs::current_path() / "x64" / "Debug" / libName,
+            fs::current_path() / "x64" / "Release" / libName,
+            fs::current_path() / ".." / ".." / "x64" / "Debug" / libName,
+            fs::path(__FILE__).parent_path().parent_path().parent_path().parent_path() / ".." / "x64" / "Debug" / libName
+        };
+        for (const auto& cand : candidates) {
+            if (fs::exists(cand, ec)) {
+                return fs::weakly_canonical(cand, ec).string();
+            }
+        }
+        return libName;
+    }
 
-    bool compileWithClangDriver(const std::string& sourceCode, const std::string& outputDllPath, const std::string& tempSrcPath) {
-        // 1. Write source code to a temporary file on disk
-        {
-            std::ofstream outFile(tempSrcPath);
-            if (!outFile.is_open()) {
-                std::cerr << "Failed to create temporary source file: " << tempSrcPath << "\n";
+    bool ensureJitInitialized() {
+        if (m_jitHandle && m_compileFn) return true;
+
+        if (!m_jitModule) {
+            std::string libPath = resolveJitLibraryPath();
+#if defined(_WIN32)
+            m_jitModule = LoadLibraryA(libPath.c_str());
+            if (!m_jitModule) {
+                std::cerr << "Failed to load " << libPath << " (Error: " << GetLastError() << ")\n";
                 return false;
             }
-            outFile << sourceCode;
+            m_createFn = reinterpret_cast<CreateFn>(GetProcAddress(m_jitModule, "FlyJit_Create"));
+            m_destroyFn = reinterpret_cast<DestroyFn>(GetProcAddress(m_jitModule, "FlyJit_Destroy"));
+            m_compileFn = reinterpret_cast<CompileFn>(GetProcAddress(m_jitModule, "FlyJit_CompileAndLookup"));
+#else
+            m_jitModule = dlopen(libPath.c_str(), RTLD_NOW | RTLD_LOCAL);
+            if (!m_jitModule) {
+                std::cerr << "Failed to load " << libPath << ": " << (dlerror() ? dlerror() : "unknown") << "\n";
+                return false;
+            }
+            m_createFn = reinterpret_cast<CreateFn>(dlsym(m_jitModule, "FlyJit_Create"));
+            m_destroyFn = reinterpret_cast<DestroyFn>(dlsym(m_jitModule, "FlyJit_Destroy"));
+            m_compileFn = reinterpret_cast<CompileFn>(dlsym(m_jitModule, "FlyJit_CompileAndLookup"));
+#endif
+            if (!m_createFn || !m_destroyFn || !m_compileFn) {
+                std::cerr << "Missing FlyClangJIT symbols inside " << libPath << "\n";
+                return false;
+            }
         }
 
-        // 2. Locate clang++ binary using native Windows path search
-        std::string clangBinaryPath = "clang++";
-
-        // 3. Construct the compiler command line execution string
-        // e.g., "C:\path\to\clang++.exe" -shared -O3 temp.cpp -o output.dll
-        std::string command = clangBinaryPath + " -std=c++23 -shared -O3 " + tempSrcPath + " -o " + outputDllPath;
-        
-        // 4. Execute the compilation process
-        int result = std::system(command.c_str());
-
-        // Clean up temporary source file
-        std::remove(tempSrcPath.c_str());
-        
-        if (result != 0) {
-            std::cerr << "Clang compilation failed with exit code: " << result << "\n";
+        std::string resDir = resolveResourceDir();
+        char errBuf[2048] = {};
+        m_jitHandle = m_createFn(resDir.empty() ? nullptr : resDir.c_str(), errBuf, sizeof(errBuf));
+        if (!m_jitHandle) {
+            std::cerr << "FlyJit_Create failed: " << errBuf << "\n";
             return false;
         }
-
         return true;
     }
 
+public:
+    ~FlyCompiler() {
+        if (m_jitHandle && m_destroyFn) {
+            m_destroyFn(m_jitHandle);
+            m_jitHandle = nullptr;
+        }
+#if defined(_WIN32)
+        if (m_jitModule) {
+            FreeLibrary(m_jitModule);
+            m_jitModule = nullptr;
+        }
+#else
+        if (m_jitModule) {
+            dlclose(m_jitModule);
+            m_jitModule = nullptr;
+        }
+#endif
+    }
+
     bool compileFunction(ManagerBase& MB, std::string& FnName, std::string& GroupName, std::string& sourceCode) {
-        typedef void (*fn)(ManagerVariable* Local);
+        using fn = void(*)(ManagerVariableBridge* Local, ManagerVariableBridge* Global);
 
-        int id = ++s_compilationCounter;
-        std::string libPath = DllFolder + GroupName + "_" + std::to_string(id) + ".dll";
-        std::string tempSrcPath = DllFolder + GroupName + "_" + std::to_string(id) + ".cpp";
-
-        if (!compileWithClangDriver(sourceCode, libPath, tempSrcPath)) {
+        if (!ensureJitInitialized()) {
             return false;
         }
 
-        HMODULE handle = LoadLibraryA(libPath.c_str());
-        if (!handle) {
-            std::cerr << "Failed to load generated DLL: " << libPath << " (Error code: " << GetLastError() << ")\n";
+        std::cout << sourceCode << "\n";
+
+        ++s_compilationCounter;
+        std::string unitId = FnName;
+        char errBuf[4096] = {};
+        void* symAddr = m_compileFn(
+            m_jitHandle,
+            unitId.c_str(),
+            sourceCode.c_str(),
+            FnName.c_str(),
+            errBuf,
+            sizeof(errBuf)
+        );
+
+        if (!symAddr) {
+            std::cerr << "In-process Clang/LLVM JIT compilation failed for " << FnName << ":\n"
+                      << errBuf << "\n";
             return false;
         }
 
-        m_loadedModules.push_back(handle);
-
-        fn Func = reinterpret_cast<fn>(GetProcAddress(handle, FnName.c_str()));
-        if (!Func) {
-            std::cerr << "Failed to find symbol: " << FnName << " inside " << libPath << "\n";
-            return false;
-        }
-        
+        fn Func = reinterpret_cast<fn>(symAddr);
         MB.Register(FnName, Func);
         return true;
     }

@@ -63,8 +63,8 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 	HWND window = CreateWindowEx(
 		0, WndClass,
 		"FLOW++",
-		WS_OVERLAPPEDWINDOW | WS_BORDER,
-		200, 200, WND_SIZE_W, WND_SIZE_H,
+		WS_OVERLAPPEDWINDOW,
+		160, 120, WND_SIZE_W, WND_SIZE_H,
 		NULL, NULL,
 		hInstance,
 		NULL
@@ -75,6 +75,9 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 		std::cerr << "Failed to create window\n";
 		return 1;
 	}
+
+	g_mainWindow = window;
+	SetWindowPos(window, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
 
 	ShowWindow(window, nCmdShow);
 	UpdateWindow(window);
@@ -98,8 +101,63 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 LRESULT CALLBACK WndProcess(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
 	switch (uMsg) {
 	case WM_DESTROY:
+		g_mainWindow = nullptr;
 		PostQuitMessage(0);
 		break;
+	case WM_NCCALCSIZE: {
+		if (wParam == TRUE) {
+			if (IsZoomed(hWnd)) {
+				auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lParam);
+				HMONITOR mon = MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST);
+				MONITORINFO mi{ sizeof(mi) };
+				if (GetMonitorInfo(mon, &mi)) {
+					params->rgrc[0] = mi.rcWork;
+				}
+			}
+			return 0;
+		}
+		break;
+	}
+	case WM_NCHITTEST: {
+		if (!IsZoomed(hWnd)) {
+			RECT wr;
+			GetWindowRect(hWnd, &wr);
+			const int x = static_cast<int>(static_cast<short>(LOWORD(lParam)));
+			const int y = static_cast<int>(static_cast<short>(HIWORD(lParam)));
+			const int grip = 6;
+			const bool left = x < wr.left + grip;
+			const bool right = x >= wr.right - grip;
+			const bool top = y < wr.top + grip;
+			const bool bottom = y >= wr.bottom - grip;
+			if (top && left) return HTTOPLEFT;
+			if (top && right) return HTTOPRIGHT;
+			if (bottom && left) return HTBOTTOMLEFT;
+			if (bottom && right) return HTBOTTOMRIGHT;
+			if (left) return HTLEFT;
+			if (right) return HTRIGHT;
+			if (top) return HTTOP;
+			if (bottom) return HTBOTTOM;
+		}
+		return HTCLIENT;
+	}
+	case WM_APP_WIN_DRAG: {
+		ReleaseCapture();
+		SendMessage(hWnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+		return 0;
+	}
+	case WM_APP_WIN_MIN: {
+		ShowWindow(hWnd, SW_MINIMIZE);
+		return 0;
+	}
+	case WM_APP_WIN_MAX: {
+		ShowWindow(hWnd, IsZoomed(hWnd) ? SW_RESTORE : SW_MAXIMIZE);
+		ReSizeWnd(hWnd);
+		return 0;
+	}
+	case WM_APP_WIN_CLOSE: {
+		PostMessage(hWnd, WM_CLOSE, 0, 0);
+		return 0;
+	}
 	case WM_CREATE: {
 		if (DEBUG_M) {
 			AllocConsole();

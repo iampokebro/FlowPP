@@ -4,6 +4,7 @@
 #include <vector>
 #include <cstdint>
 #include <algorithm>
+#include <filesystem>
 
 #include "../../Functionlity/ManagerVariable/ManagerVariable.h"
 
@@ -11,10 +12,28 @@
 
 using namespace std::literals;
 
-std::string cpath = std::filesystem::current_path().string();
+inline std::string resolveManagerVariableHeaderPath() {
+    namespace fs = std::filesystem;
+    const fs::path rel = fs::path("Backend") / "Functionlity" / "ManagerVariable" / "ManagerVariable.h";
+    const fs::path candidates[] = {
+        fs::current_path() / ".." / ".." / "Flow++" / rel,
+        fs::current_path() / rel,
+        fs::current_path() / "Flow++" / rel,
+        fs::path(__FILE__).parent_path().parent_path().parent_path() / rel
+    };
+    for (const auto& cand : candidates) {
+        std::error_code ec;
+        if (fs::exists(cand, ec)) {
+            return fs::weakly_canonical(cand, ec).generic_string();
+        }
+    }
+    return (fs::current_path() / ".." / ".." / "Flow++" / rel).generic_string();
+}
 
-std::vector<std::string> APath = 
-    { "\"" + cpath + "/../../Flow++/Backend/Functionlity/ManagerVariable/ManagerVariable.h\"",
+inline std::string cpath = std::filesystem::current_path().generic_string();
+
+inline std::vector<std::string> APath = 
+    { "\"" + resolveManagerVariableHeaderPath() + "\"",
         "<cstring>"
     };
 
@@ -53,7 +72,7 @@ public:
         //take first word ignore spaces always, and find until the next space,  to get the word its just a state machine
         std::vector<std::string> Parsed = getWordArray(Imports);
         std::vector<ImportData> ImportDataTem;
-        for (unsigned int i = 0; i < Parsed.size(); i += 3) {
+        for (size_t i = 0; i + 1 < Parsed.size(); i += 2) {
             ImportData ID{};
             //check for type
             if (std::ranges::find(VarTypes, Parsed[i]) == VarTypes.end()) {
@@ -63,11 +82,6 @@ public:
             ID.type = getTypeCode(Parsed[i]);
             //set the name
             ID.name = Parsed[i+1];
-            //check if comma seprated
-            if (Parsed[i+1] == ",") {
-                std::cout << "No Seprate With Comma " << Parsed[i+1] << "\n";
-                return;
-            }
             ImportDataTem.push_back(ID);
         }
 
@@ -75,14 +89,24 @@ public:
     }
 
     //Now Parameter are known so storing it in Local ManagerVariable
-    void initManagerVar() {
-        for (ImportData ID : ImportDataS) {
-            auto it = Local->Handler.find(ID.name);
-            if (it != Local->Handler.end()) continue;
+    void initManagerVar(ManagerVariable* targetLocal = nullptr) {
+        ManagerVariable* target = targetLocal ? targetLocal : Local;
+        if (!target) return;
+
+        for (const ImportData& ID : ImportDataS) {
+            auto it = target->Handler.find(ID.name);
+            if (it != target->Handler.end()) continue;
             
             Var V{};
             V.type = ID.type;
-            Local->Handler[ID.name] = V;
+            target->Handler[ID.name] = V;
+        }
+
+        if (!retType.empty() && retType != "void" && target->Handler.find("Return") == target->Handler.end()) {
+            std::string rt = retType;
+            Var V{};
+            V.type = getTypeCode(rt);
+            target->Handler["Return"] = V;
         }
     }
 
@@ -119,13 +143,17 @@ private://today i have to do something about fly compilation
 
             std::string rept = "";
 
+            size_t replaceLen = last - start;
             if (type == "%") rept = "Local->setC(\"" + var + "\");\n *Local ";
             else if(type == "$") rept = "Global->setC(\"" + var + "\");\n *Global ";
-            else if (type == "@") rept = "Local->setC(\"Return\");\n *Local = ";
+            else if (type == "@") {
+                rept = "Local->setC(\"Return\");\n *Local = ";
+                replaceLen = 1;
+            }
             
 
             if (!rept.empty()) {
-                Code.replace(start, last - start, rept);
+                Code.replace(start, replaceLen, rept);
                 start += rept.size();
             } else start = last;
 
@@ -133,7 +161,7 @@ private://today i have to do something about fly compilation
     }
 
     void convertFn() {
-        std::string header;
+        std::string header = "#ifndef FLOW_SMART_FUNC_DLL\n#define FLOW_SMART_FUNC_DLL\n#endif\n";
         for (const std::string& P : APath) {
             if (!P.empty() && (P.front() == '"' || P.front() == '<')) {
                 header += "#include " + P + "\n";
@@ -145,8 +173,10 @@ private://today i have to do something about fly compilation
 
         Code = header +
             "extern \"C\" __declspec(dllexport) void " + FuncName +
-            "(ManagerVariable* Local) {\n" +
+            "(ManagerVariable* Local = nullptr, ManagerVariable* Global = nullptr) {\n" +
+            "if (Local != nullptr) {\n" +
             Code +
+            "\n     }" +
             "\n}";
     }
      

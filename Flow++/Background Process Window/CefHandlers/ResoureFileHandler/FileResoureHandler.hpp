@@ -78,6 +78,7 @@ public:
 		headerMap.insert(std::make_pair("Access-Control-Allow-Origin", "*"));
 		headerMap.insert(std::make_pair("Access-Control-Allow-Methods", "GET, POST, OPTIONS"));
 		headerMap.insert(std::make_pair("Access-Control-Allow-Headers", "*"));
+		headerMap.insert(std::make_pair("Cache-Control", "no-store, no-cache, must-revalidate"));
 
 		response->SetHeaderMap(headerMap);
 	}

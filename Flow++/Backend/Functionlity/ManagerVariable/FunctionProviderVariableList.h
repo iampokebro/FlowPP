@@ -1,7 +1,5 @@
 #pragma once
 #include <cstdint>
-#include <vector>
-#include <string>
 
 enum class VarIds : uint8_t {
     Char = 0,
@@ -12,6 +10,11 @@ enum class VarIds : uint8_t {
     Bool = 5
 };
 
+#ifndef FLOW_SMART_FUNC_DLL
+#include <vector>
+#include <string>
+
 inline std::vector<std::string> VarTypes = {
     "char", "int", "float", "double", "string", "bool"
 };
+#endif

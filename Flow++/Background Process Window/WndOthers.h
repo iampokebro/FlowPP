@@ -4,22 +4,39 @@
 #include <cstring>
 extern CefRefPtr<NanoClient> client;
 
-inline void RegWndClass(const char* WndClass, HINSTANCE hInstance) {
-	{
-		WNDCLASS wc = {};
-		wc.lpfnWndProc = WndProcess;
-		wc.hInstance = hInstance;
-		wc.lpszClassName = WndClass;
-		wc.hCursor = LoadCursorA(NULL, IDC_ARROW);
-		wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
+inline constexpr UINT WM_APP_WIN_DRAG  = WM_APP + 101;
+inline constexpr UINT WM_APP_WIN_MIN   = WM_APP + 102;
+inline constexpr UINT WM_APP_WIN_MAX   = WM_APP + 103;
+inline constexpr UINT WM_APP_WIN_CLOSE = WM_APP + 104;
 
-		RegisterClass(&wc);
+inline HWND g_mainWindow = nullptr;
+
+inline void RegWndClass(const char* WndClass, HINSTANCE hInstance) {
+	WNDCLASS wc = {};
+	wc.lpfnWndProc = WndProcess;
+	wc.hInstance = hInstance;
+	wc.lpszClassName = WndClass;
+	wc.hCursor = LoadCursorA(NULL, IDC_ARROW);
+	wc.hbrBackground = CreateSolidBrush(RGB(11, 13, 17));
+
+	RegisterClass(&wc);
+}
+
+inline RECT getBrowserChildRect(HWND hWnd) {
+	RECT rect;
+	GetClientRect(hWnd, &rect);
+	if (!IsZoomed(hWnd)) {
+		const int border = 3;
+		rect.left += border;
+		rect.top += border;
+		rect.right -= border;
+		rect.bottom -= border;
 	}
+	return rect;
 }
 
 inline void setUpBrowser(HWND window, std::string link) {
-	RECT rect;
-	GetClientRect(window, &rect);
+	RECT rect = getBrowserChildRect(window);
 
 	CefWindowInfo wndInfo;
 	CefBrowserSettings bSetting;
@@ -36,11 +53,11 @@ inline void setUpBrowser(HWND window, std::string link) {
 	CefBrowserHost::CreateBrowser(wndInfo, client, link, bSetting, nullptr, nullptr);
 }
 
-
 inline void ReSizeWnd(HWND hWnd) {
+	if (!client || !client->GetBrowser()) return;
 	CefWindowHandle hwndBrowser = client->GetBrowser()->GetHost()->GetWindowHandle();
+	if (!hwndBrowser) return;
 
-	RECT rect;
-	GetClientRect(hWnd, &rect);
+	RECT rect = getBrowserChildRect(hWnd);
 	SetWindowPos(hwndBrowser, NULL, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, SWP_NOZORDER);
 }

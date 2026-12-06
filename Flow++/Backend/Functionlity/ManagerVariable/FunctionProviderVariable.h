@@ -49,6 +49,7 @@ public://seters
 
 
 
+#ifndef FLOW_SMART_FUNC_DLL
 inline uint8_t getTypeCode(std::string& Name) {
     if (Name == "int") return static_cast<uint8_t>(VarIds::Int);
     else if (Name == "float") return static_cast<uint8_t>(VarIds::Float);
@@ -80,3 +81,4 @@ inline std::string getTypeName(uint8_t& code) {
         return "Int";
     }
 }
+#endif
