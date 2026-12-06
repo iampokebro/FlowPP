@@ -1,4 +1,5 @@
 import { generateNodeId, registerNode, unregisterNode } from '../getID.js';
+import { fetchVarSpaces, fetchSpaceVars, subscribeVarSpaces } from '../varSpaceRegistry.js';
 
 const VAR_TYPES = ['int', 'float', 'double', 'char', 'string', 'bool'];
 
@@ -28,6 +29,13 @@ function escapeHtml(str) {
         .replace(/</g, '<')
         .replace(/>/g, '>')
         .replace(/"/g, '"');
+}
+
+
+function disconnectPinsForNode(nodeEl) {
+    nodeEl.querySelectorAll('.wire-pin').forEach((pin) => {
+        pin.dispatchEvent(new CustomEvent('pin-removed', { bubbles: true, detail: { pin } }));
+    });
 }
 
 function getTypeColor(type) {
@@ -338,7 +346,7 @@ function openCreateVariableModal({ spaceName, onCreated }) {
     }, 10);
 }
 
-export function buildLocalSpaceNode({ name, response, isOk }) {
+export function buildLocalSpaceNode({ name, response, isOk, initialVars = [] }) {
     const nodeEl = document.createElement('div');
     const nodeId = generateNodeId('lspace');
     nodeEl.className = 'bp-node lspace-node';
@@ -346,7 +354,11 @@ export function buildLocalSpaceNode({ name, response, isOk }) {
     nodeEl.dataset.spaceName = name;
 
     // Internal JS collection of variable entries in this LocalSpace
-    let variables = [];
+    let variables = Array.isArray(initialVars) ? initialVars.map(v => ({
+        type: v.Type || v.type || 'int',
+        varName: v.Name || v.varName || '',
+        value: v.Value ?? v.value ?? ''
+    })) : [];
 
     registerNode(nodeId, nodeEl, () => ({
         nodeType: 'LocalSpace',
@@ -360,12 +372,12 @@ export function buildLocalSpaceNode({ name, response, isOk }) {
                 <span class="exec-pin"></span>
                 <span>LocalSpace : ${escapeHtml(name)}</span>
             </div>
-            <div class="lspace-header-actions" style="display:flex;align-items:center;gap:4px;">
+            <div class="lspace-header-actions">
+                <button type="button" class="btn-refresh-space" title="Refresh Space Variables">↻</button>
                 <button type="button" class="btn-clear-var" title="Clear LocalSpace Variables">🧹</button>
-                <button type="button" class="btn-delete-space" title="Delete LocalSpace">🗑</button>
+                ${name === 'Global' ? '' : '<button type="button" class="btn-delete-space" title="Delete LocalSpace">🗑</button>'}
                 <button type="button" class="btn-remove" title="Cancel / Close Node">×</button>
-                <span class="wire-pin wire-out" data-pin="out" data-space="${escapeHtml(name)}" title="Output Pointer"
-                    style="display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;min-width:14px;border-radius:50%;background:#38bdf8;border:2px solid #e0f2fe;box-shadow:0 0 8px rgba(56,189,248,0.85);cursor:crosshair;margin-left:6px;flex-shrink:0;"></span>
+                <span class="wire-pin wire-pin--out wire-out" data-pin="out" data-space="${escapeHtml(name)}" title="Output Pointer"></span>
             </div>
         </div>
         <div class="bp-body">
@@ -383,23 +395,81 @@ export function buildLocalSpaceNode({ name, response, isOk }) {
     const respBox = nodeEl.querySelector('.lspace-node-response');
     const varsListEl = nodeEl.querySelector('.lspace-vars-list');
     const addVarBtn = nodeEl.querySelector('.btn-add-var');
+    const refreshBtn = nodeEl.querySelector('.btn-refresh-space');
     const clearVarBtn = nodeEl.querySelector('.btn-clear-var');
     const deleteNodeBtn = nodeEl.querySelector('.btn-delete-space');
     const cancelNodeBtn = nodeEl.querySelector('.btn-remove');
 
+    const renderVariableStrip = (entry) => {
+        const stripEl = createVariableStrip({
+            spaceName: name,
+            ...entry,
+            onDeleted: () => {
+                variables = variables.filter(v => v !== entry);
+                fetchVarSpaces();
+            }
+        });
+        varsListEl.appendChild(stripEl);
+    };
+
+    const syncVarsFromList = (liveVars) => {
+        if (!Array.isArray(liveVars)) return;
+        variables = liveVars.map(v => ({
+            type: v.Type || v.type || 'int',
+            varName: v.Name || v.varName || '',
+            value: String(v.Value ?? v.value ?? '')
+        }));
+        varsListEl.innerHTML = '';
+        variables.forEach(renderVariableStrip);
+    };
+
+    variables.forEach(renderVariableStrip);
+    fetchSpaceVars(name).then((liveVars) => {
+        if (Array.isArray(liveVars)) {
+            syncVarsFromList(liveVars);
+        }
+    });
+
+    const unsubscribe = subscribeVarSpaces((spaces) => {
+        const match = spaces.find(s => s.Name === name);
+        if (match && Array.isArray(match.Variables)) {
+            syncVarsFromList(match.Variables);
+        }
+    });
+
     respBox.style.color = isOk ? '#4ade80' : '#f87171';
 
+    refreshBtn?.addEventListener('click', async () => {
+        refreshBtn.disabled = true;
+        respBox.style.color = '#fbbf24';
+        respBox.textContent = 'Refreshing...';
+        try {
+            const liveVars = await fetchSpaceVars(name);
+            syncVarsFromList(liveVars);
+            respBox.style.color = '#4ade80';
+            respBox.textContent = `Refreshed (${variables.length} vars)`;
+        } catch (err) {
+            respBox.style.color = '#f87171';
+            respBox.textContent = `Refresh failed: ${err.message}`;
+        } finally {
+            refreshBtn.disabled = false;
+        }
+    });
+
     cancelNodeBtn.addEventListener('click', () => {
+        unsubscribe();
         variables = [];
         unregisterNode(nodeId);
         nodeEl.remove();
+        disconnectPinsForNode(nodeEl);
     });
 
-    deleteNodeBtn.addEventListener('click', async () => {
+    deleteNodeBtn?.addEventListener('click', async () => {
         const url = `app://func?Call=lSpace&SName=${encodeURIComponent(name)}&CMD=D`;
         deleteNodeBtn.disabled = true;
         respBox.style.color = '#fbbf24';
         respBox.textContent = 'Deleting scope...';
+        disconnectPinsForNode(nodeEl);
 
         try {
             const res = await fetch(url);
@@ -407,9 +477,11 @@ export function buildLocalSpaceNode({ name, response, isOk }) {
             const isSuccess = res.ok && rawText === 'Successful';
 
             if (isSuccess) {
+                unsubscribe();
                 variables = [];
                 unregisterNode(nodeId);
                 nodeEl.remove();
+                fetchVarSpaces();
             } else {
                 deleteNodeBtn.disabled = false;
                 respBox.style.color = '#f87171';
@@ -428,15 +500,8 @@ export function buildLocalSpaceNode({ name, response, isOk }) {
             onCreated: (createdVar) => {
                 const entry = { ...createdVar };
                 variables.push(entry);
-
-                const stripEl = createVariableStrip({
-                    spaceName: name,
-                    ...entry,
-                    onDeleted: () => {
-                        variables = variables.filter(v => v !== entry);
-                    }
-                });
-                varsListEl.appendChild(stripEl);
+                renderVariableStrip(entry);
+                fetchVarSpaces();
             }
         });
     });
@@ -457,6 +522,7 @@ export function buildLocalSpaceNode({ name, response, isOk }) {
                 varsListEl.innerHTML = '';
                 respBox.style.color = '#4ade80';
                 respBox.textContent = rawText;
+                fetchVarSpaces();
             } else {
                 respBox.style.color = '#f87171';
                 respBox.textContent = rawText ? `Clear failed (${rawText})` : 'Clear failed';

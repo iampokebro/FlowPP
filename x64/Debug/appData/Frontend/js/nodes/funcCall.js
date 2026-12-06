@@ -39,6 +39,7 @@ export function buildFunctionCallNode(fnMeta) {
         </div>
         <div class="bp-footer">
             <button class="btn-run">Run</button>
+            <div class="node-timing">⏱ Ready</div>
             <div class="response-box">Idle.</div>
         </div>
     `;
@@ -46,6 +47,7 @@ export function buildFunctionCallNode(fnMeta) {
     nodeEl.querySelector('.btn-remove').addEventListener('click', () => nodeEl.remove());
 
     const runBtn = nodeEl.querySelector('.btn-run');
+    const timingEl = nodeEl.querySelector('.node-timing');
     const responseBox = nodeEl.querySelector('.response-box');
 
     runBtn.addEventListener('click', () => {
@@ -57,7 +59,7 @@ export function buildFunctionCallNode(fnMeta) {
         const typeString = `{${paraTypes.join(', ')}}`;
 
         const url = `app://func?Call=Func&para=${encodeURIComponent(paraString)}&type=${encodeURIComponent(typeString)}&FName=${encodeURIComponent(fnName)}`;
-        executeCefRequest(url, runBtn, responseBox, 'Running...');
+        executeCefRequest(url, runBtn, responseBox, 'Running...', timingEl, 'Ran');
     });
 
     return nodeEl;

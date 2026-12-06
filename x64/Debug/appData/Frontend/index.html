@@ -3,20 +3,41 @@
 <head>
     <meta charset="UTF-8">
     <title>Flow++ Node Editor</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
-    <!-- Floating HUD Toolbar -->
-    <div class="hud-toolbar">
-        <div class="brand">FLOW<span>++</span></div>
-        <div class="divider"></div>
-        <button class="btn-add" id="addNodeBtn">+ Initializer Node</button>
-        <button class="btn-search-trigger" id="openSearchBtn">
-            Search AST <kbd>Space</kbd>
-        </button>
-        <div class="canvas-hint" id="canvasStatus">Drag background to pan • Drag headers to move</div>
-    </div>
+    <!-- Custom Frameless Titlebar (Minimize, Maximize/Fullscreen, Close) -->
+    <header class="titlebar" id="titlebarDrag">
+        <div class="titlebar-left">
+            <div class="brand">FLOW<span>++</span></div>
+            <div class="divider"></div>
+            <button type="button" class="btn-add" id="addNodeBtn">+ Function</button>
+            <button type="button" class="btn-search-trigger" id="openSearchBtn">
+                Search <kbd>Space</kbd>
+            </button>
+            <div class="divider"></div>
+            <div class="zoom-controls" title="Scroll to zoom • Ctrl+0 to reset">
+                <button type="button" class="btn-zoom" id="zoomOutBtn" title="Zoom Out">−</button>
+                <span class="zoom-label" id="zoomLabel" title="Reset Zoom (100%)">100%</span>
+                <button type="button" class="btn-zoom" id="zoomInBtn" title="Zoom In">+</button>
+            </div>
+        </div>
+        <div class="titlebar-right">
+            <span class="canvas-hint" id="canvasStatus">Drag canvas • Scroll zoom</span>
+            <div class="win-controls">
+                <button type="button" class="win-btn" id="winMinBtn" title="Minimize">
+                    <svg width="11" height="11" viewBox="0 0 11 11"><line x1="1.5" y1="5.5" x2="9.5" y2="5.5" stroke="currentColor" stroke-width="1.6"/></svg>
+                </button>
+                <button type="button" class="win-btn" id="winMaxBtn" title="Maximize / Fullscreen">
+                    <svg width="11" height="11" viewBox="0 0 11 11"><rect x="1.8" y="1.8" width="7.4" height="7.4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+                </button>
+                <button type="button" class="win-btn win-btn--close" id="winCloseBtn" title="Close">
+                    <svg width="11" height="11" viewBox="0 0 11 11"><line x1="2" y1="2" x2="9" y2="9" stroke="currentColor" stroke-width="1.6"/><line x1="9" y1="2" x2="2" y2="9" stroke="currentColor" stroke-width="1.6"/></svg>
+                </button>
+            </div>
+        </div>
+    </header>
 
     <!-- Open Spatial Workspace -->
     <div class="viewport" id="viewport">
@@ -28,13 +49,18 @@
         <div class="search-modal" id="searchModal">
             <div class="search-header">
                 <span class="search-icon">⌕</span>
-                <input type="text" id="searchInput" placeholder="Search functions by name or kind..." autocomplete="off">
+                <input type="text" id="searchInput" placeholder="Search nodes or press ←/→ to switch section..." autocomplete="off">
+                <kbd class="esc-hint">← / →</kbd>
                 <kbd class="esc-hint">ESC</kbd>
+            </div>
+            <div class="search-tabs-bar" id="searchSidebar">
+                <button type="button" class="search-section-tab active" data-section="main">Main</button>
+                <button type="button" class="search-section-tab" data-section="app">App Function</button>
             </div>
             <div class="search-results" id="searchResults"></div>
         </div>
     </div>
 
-    <script type="module" src="./js/main.js"></script>
+    <script type="module" src="./js/main.js?v=4"></script>
 </body>
 </html>

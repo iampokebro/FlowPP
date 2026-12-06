@@ -1,12 +1,21 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 2.5;
 
 export class GraphCanvas {
-    constructor(viewportId, worldCanvasId) {
+    constructor(viewportId, worldCanvasId, onZoomChange = null) {
         this.viewport = document.getElementById(viewportId);
         this.worldCanvas = document.getElementById(worldCanvasId);
+        this.onZoomChange = onZoomChange;
 
         this.panX = 0;
         this.panY = 0;
+        this.zoom = 1;
+        this.targetPanX = 0;
+        this.targetPanY = 0;
+        this.targetZoom = 1;
+        this.zoomAnimId = null;
+
         this.isPanning = false;
         this.panStartX = 0;
         this.panStartY = 0;
@@ -22,7 +31,9 @@ export class GraphCanvas {
 
         this.initWireLayer();
         this.initPanEvents();
+        this.initZoomEvents();
         this.initWireEvents();
+        this.updateTransform();
     }
 
     initWireLayer() {
@@ -31,8 +42,8 @@ export class GraphCanvas {
         svg.style.cssText = `
             position: absolute;
             inset: 0;
-            width: 100%;
-            height: 100%;
+            width: 1px;
+            height: 1px;
             overflow: visible;
             pointer-events: none;
             z-index: 99999;
@@ -91,12 +102,15 @@ export class GraphCanvas {
             if (!this.isPanning) return;
             this.panX = e.clientX - this.panStartX;
             this.panY = e.clientY - this.panStartY;
+            this.targetPanX = this.panX;
+            this.targetPanY = this.panY;
             this.updateTransform();
         });
 
         this.viewport.addEventListener('mousedown', (e) => {
             if (e.target !== this.viewport && e.target !== this.worldCanvas) return;
             this.clearSelectedWire();
+            this.cancelZoomAnimation();
             this.isPanning = true;
             this.panStartX = e.clientX - this.panX;
             this.panStartY = e.clientY - this.panY;
@@ -113,6 +127,107 @@ export class GraphCanvas {
             this.previewPath.style.display = 'none';
             this.dragWire = null;
         });
+    }
+
+    canScrollInsideTarget(target) {
+        const scrollable = target?.closest?.('textarea, .response-box, .lspace-response-box, .search-results, .sfunc-dropdown');
+        if (!scrollable) return false;
+        return scrollable.scrollHeight > scrollable.clientHeight + 1;
+    }
+
+    initZoomEvents() {
+        this.viewport.addEventListener('wheel', (e) => {
+            if (!e.ctrlKey && this.canScrollInsideTarget(e.target)) {
+                return;
+            }
+            e.preventDefault();
+            const factor = Math.exp(-e.deltaY * 0.0014);
+            this.zoomAt(this.targetZoom * factor, e.clientX, e.clientY, true);
+        }, { passive: false });
+
+        window.addEventListener('keydown', (e) => {
+            if (!e.ctrlKey) return;
+            const cx = window.innerWidth / 2;
+            const cy = window.innerHeight / 2;
+            if (e.key === '=' || e.key === '+') {
+                e.preventDefault();
+                this.zoomAt(this.targetZoom * 1.15, cx, cy, true);
+            } else if (e.key === '-') {
+                e.preventDefault();
+                this.zoomAt(this.targetZoom / 1.15, cx, cy, true);
+            } else if (e.key === '0') {
+                e.preventDefault();
+                this.resetZoom();
+            }
+        });
+    }
+
+    cancelZoomAnimation() {
+        if (this.zoomAnimId !== null) {
+            cancelAnimationFrame(this.zoomAnimId);
+            this.zoomAnimId = null;
+        }
+        this.targetZoom = this.zoom;
+        this.targetPanX = this.panX;
+        this.targetPanY = this.panY;
+    }
+
+    zoomAt(nextZoom, clientX, clientY, animate = true) {
+        const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom));
+        const rect = this.viewport.getBoundingClientRect();
+        const vx = clientX - rect.left;
+        const vy = clientY - rect.top;
+
+        // Anchor zoom around the world point currently under (vx, vy)
+        const worldX = (vx - this.targetPanX) / this.targetZoom;
+        const worldY = (vy - this.targetPanY) / this.targetZoom;
+
+        this.targetZoom = clamped;
+        this.targetPanX = vx - worldX * clamped;
+        this.targetPanY = vy - worldY * clamped;
+
+        if (!animate) {
+            this.zoom = this.targetZoom;
+            this.panX = this.targetPanX;
+            this.panY = this.targetPanY;
+            this.updateTransform();
+            return;
+        }
+
+        if (this.zoomAnimId === null) {
+            const step = () => {
+                const ease = 0.28;
+                const dz = this.targetZoom - this.zoom;
+                const dx = this.targetPanX - this.panX;
+                const dy = this.targetPanY - this.panY;
+
+                if (Math.abs(dz) < 0.001 && Math.abs(dx) < 0.25 && Math.abs(dy) < 0.25) {
+                    this.zoom = this.targetZoom;
+                    this.panX = this.targetPanX;
+                    this.panY = this.targetPanY;
+                    this.updateTransform();
+                    this.zoomAnimId = null;
+                    return;
+                }
+
+                this.zoom += dz * ease;
+                this.panX += dx * ease;
+                this.panY += dy * ease;
+                this.updateTransform();
+                this.zoomAnimId = requestAnimationFrame(step);
+            };
+            this.zoomAnimId = requestAnimationFrame(step);
+        }
+    }
+
+    zoomBy(multiplier) {
+        const rect = this.viewport.getBoundingClientRect();
+        this.zoomAt(this.targetZoom * multiplier, rect.left + rect.width / 2, rect.top + rect.height / 2, true);
+    }
+
+    resetZoom() {
+        const rect = this.viewport.getBoundingClientRect();
+        this.zoomAt(1, rect.left + rect.width / 2, rect.top + rect.height / 2, true);
     }
 
     initWireEvents() {
@@ -140,20 +255,19 @@ export class GraphCanvas {
     }
 
     clientToWorld(clientX, clientY) {
-        const rect = this.worldCanvas.getBoundingClientRect();
+        const rect = this.viewport.getBoundingClientRect();
         return {
-            x: clientX - rect.left,
-            y: clientY - rect.top
+            x: (clientX - rect.left - this.panX) / this.zoom,
+            y: (clientY - rect.top - this.panY) / this.zoom
         };
     }
 
     getPinWorldCenter(pinEl) {
         const pinRect = pinEl.getBoundingClientRect();
-        const worldRect = this.worldCanvas.getBoundingClientRect();
-        return {
-            x: pinRect.left + pinRect.width / 2 - worldRect.left,
-            y: pinRect.top + pinRect.height / 2 - worldRect.top
-        };
+        return this.clientToWorld(
+            pinRect.left + pinRect.width / 2,
+            pinRect.top + pinRect.height / 2
+        );
     }
 
     makeBezier(a, b) {
@@ -198,7 +312,6 @@ export class GraphCanvas {
         const dirA = pinA.dataset.pin;
         const dirB = pinB.dataset.pin;
 
-        // Only allow connecting an output pin and an input pin (in either drag direction)
         let outPin = null;
         let inPin = null;
         if (dirA === 'out' && dirB === 'in') {
@@ -211,10 +324,8 @@ export class GraphCanvas {
             return null;
         }
 
-        // Prevent self-loop on the same node
         if (outPin.closest('.bp-node') === inPin.closest('.bp-node')) return null;
 
-        // Input pin can hold ONLY ONE wire: remove any existing wire attached to this input pin
         const existingOnInput = this.wires.find(w => w.inPin === inPin);
         if (existingOnInput) {
             if (existingOnInput.outPin === outPin) return existingOnInput;
@@ -309,16 +420,29 @@ export class GraphCanvas {
     }
 
     updateTransform() {
-        this.worldCanvas.style.transform = `translate(${this.panX}px, ${this.panY}px)`;
+        this.worldCanvas.style.transform = `translate(${this.panX}px, ${this.panY}px) scale(${this.zoom})`;
+
+        const major = 120 * this.zoom;
+        const minor = 24 * this.zoom;
+        this.viewport.style.backgroundSize =
+            `100% 100%, ${major}px ${major}px, ${major}px ${major}px, ${minor}px ${minor}px, ${minor}px ${minor}px`;
         this.viewport.style.backgroundPosition =
             `0 0, ${this.panX}px ${this.panY}px, ${this.panX}px ${this.panY}px, ${this.panX}px ${this.panY}px, ${this.panX}px ${this.panY}px`;
+
+        const minorAlpha = Math.max(0, Math.min(0.035, (this.zoom - 0.35) * 0.05));
+        this.viewport.style.setProperty('--grid-minor', `rgba(255, 255, 255, ${minorAlpha.toFixed(4)})`);
+
+        if (this.onZoomChange) {
+            this.onZoomChange(this.zoom);
+        }
         this.updateWires();
     }
 
     getSpawnCoordsFromCursor() {
+        const world = this.clientToWorld(this.lastMouseClientX, this.lastMouseClientY);
         return {
-            x: Math.max(20, this.lastMouseClientX - this.panX - 150),
-            y: Math.max(80, this.lastMouseClientY - this.panY - 40)
+            x: world.x - 150,
+            y: world.y - 40
         };
     }
 
@@ -347,22 +471,24 @@ export class GraphCanvas {
         nodeEl.addEventListener('mousedown', () => this.bringToFront(nodeEl));
 
         header.addEventListener('mousedown', (e) => {
-            if (e.target.closest('.btn-remove, .wire-pin')) return;
+            if (e.target.closest('.btn-remove, .wire-pin, button')) return;
             e.stopPropagation();
             isDragging = true;
             nodeEl.classList.add('is-dragging');
             this.bringToFront(nodeEl);
 
+            const startWorld = this.clientToWorld(e.clientX, e.clientY);
             const currentLeft = parseFloat(nodeEl.style.left) || 0;
             const currentTop = parseFloat(nodeEl.style.top) || 0;
-            offsetX = e.clientX - currentLeft;
-            offsetY = e.clientY - currentTop;
+            offsetX = startWorld.x - currentLeft;
+            offsetY = startWorld.y - currentTop;
         });
 
         window.addEventListener('mousemove', (e) => {
             if (!isDragging) return;
-            nodeEl.style.left = `${e.clientX - offsetX}px`;
-            nodeEl.style.top = `${e.clientY - offsetY}px`;
+            const world = this.clientToWorld(e.clientX, e.clientY);
+            nodeEl.style.left = `${world.x - offsetX}px`;
+            nodeEl.style.top = `${world.y - offsetY}px`;
             this.updateWires();
         });
 
