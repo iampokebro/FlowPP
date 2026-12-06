@@ -147,6 +147,10 @@ button { font-family: inherit; }
     position: relative;
     z-index: 1200;
 }
+.platform-linux .titlebar { -webkit-app-region: drag; }
+.platform-linux .titlebar button, .platform-linux .titlebar input, .platform-linux .titlebar .zoom-controls {
+    -webkit-app-region: no-drag;
+}
 
 .titlebar-left, .titlebar-right {
     display: flex;

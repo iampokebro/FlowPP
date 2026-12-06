@@ -64,6 +64,16 @@ extern "C" {
 #include <string>
 #include <vector>
 
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace {
 
 void writeError(char* errBuf, size_t errBufSize, const std::string& msg) {
@@ -90,10 +100,45 @@ struct FlyJitContext {
 };
 
 #if defined(_WIN32)
+std::filesystem::path getCurrentModuleDir() {
+    HMODULE hm = nullptr;
+    if (GetModuleHandleExA(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCSTR>(&getCurrentModuleDir), &hm) && hm) {
+        char buf[MAX_PATH] = {};
+        DWORD len = GetModuleFileNameA(hm, buf, MAX_PATH);
+        if (len > 0 && len < MAX_PATH) {
+            return std::filesystem::path(buf).parent_path();
+        }
+    }
+    return {};
+}
+
 std::vector<std::string> discoverWindowsSystemIncludes() {
     namespace fs = std::filesystem;
     std::vector<std::string> dirs;
     std::error_code ec;
+
+    // 0. Check for bundled portable sysroot headers next to FlyClangJIT.dll or cwd
+    std::vector<fs::path> baseDirs;
+    if (fs::path modDir = getCurrentModuleDir(); !modDir.empty()) {
+        baseDirs.push_back(modDir);
+    }
+    if (fs::path cwd = fs::current_path(ec); !cwd.empty()) {
+        baseDirs.push_back(cwd);
+    }
+    for (const auto& base : baseDirs) {
+        const fs::path bundledIncludes[] = {
+            base / "appData" / "Backend" / "Sysroot" / "include",
+            base / "sysroot" / "include"
+        };
+        for (const auto& inc : bundledIncludes) {
+            if (fs::exists(inc / "cstdint", ec)) {
+                dirs.push_back(inc.generic_string());
+            }
+        }
+        if (!dirs.empty()) return dirs;
+    }
 
     // 1. Respect INCLUDE env var if already configured
     if (const char* incEnv = std::getenv("INCLUDE"); incEnv && incEnv[0] != '\0') {

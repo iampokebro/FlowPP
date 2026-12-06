@@ -28,6 +28,9 @@ function populateStarterBlueprint(canvas) {
 }
 
 function initCustomTitlebar() {
+    if (!navigator.userAgent.includes('Windows')) {
+        document.body.classList.add('platform-linux');
+    }
     const dragBar = document.getElementById('titlebarDrag');
     const minBtn = document.getElementById('winMinBtn');
     const maxBtn = document.getElementById('winMaxBtn');

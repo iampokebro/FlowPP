@@ -19,6 +19,7 @@
 
 #include "../ManagerBase/ManagerBase.h"
 #include "../ManagerVariable/ManagerVariable.h"
+#include "../../PlatformPaths.h"
 #include "FlyClangJIT.h"
 
 extern std::string DllFolder;
@@ -44,13 +45,17 @@ private:
     static std::string resolveResourceDir() {
         namespace fs = std::filesystem;
         std::error_code ec;
-        const fs::path roots[] = {
-            fs::current_path(),
-            fs::current_path() / ".." / ".." / "Flow++",
-            fs::path(__FILE__).parent_path().parent_path().parent_path().parent_path()
+        const fs::path exeDir = flow_paths::getExecutableDir();
+        const fs::path appDir = flow_paths::getAppDataDir();
+        const fs::path clangBases[] = {
+            exeDir / "clang",
+            appDir / "Backend" / "clang",
+            exeDir / "LLVM_DIR" / "lib" / "clang",
+            fs::current_path() / "LLVM_DIR" / "lib" / "clang",
+            fs::current_path() / ".." / ".." / "Flow++" / "LLVM_DIR" / "lib" / "clang",
+            fs::path(__FILE__).parent_path().parent_path().parent_path().parent_path() / "LLVM_DIR" / "lib" / "clang"
         };
-        for (const auto& root : roots) {
-            fs::path clangBase = root / "LLVM_DIR" / "lib" / "clang";
+        for (const auto& clangBase : clangBases) {
             if (!fs::exists(clangBase, ec) || !fs::is_directory(clangBase, ec)) continue;
             for (const auto& entry : fs::directory_iterator(clangBase, ec)) {
                 if (entry.is_directory(ec)) {
@@ -65,25 +70,19 @@ private:
         namespace fs = std::filesystem;
 #if defined(_WIN32)
         const char* libName = "FlyClangJIT.dll";
-        char exePath[MAX_PATH] = {};
-        fs::path exeDir;
-        if (GetModuleFileNameA(nullptr, exePath, MAX_PATH) > 0) {
-            exeDir = fs::path(exePath).parent_path();
-        }
 #elif defined(__APPLE__)
         const char* libName = "libFlyClangJIT.dylib";
-        fs::path exeDir;
 #else
         const char* libName = "libFlyClangJIT.so";
-        fs::path exeDir;
 #endif
         std::error_code ec;
+        const fs::path exeDir = flow_paths::getExecutableDir();
         const fs::path candidates[] = {
-            exeDir.empty() ? fs::path(libName) : (exeDir / libName),
+            exeDir / libName,
             fs::current_path() / libName,
             fs::current_path() / "x64" / "Debug" / libName,
             fs::current_path() / "x64" / "Release" / libName,
-            fs::current_path() / ".." / ".." / "x64" / "Debug" / libName,
+            exeDir / ".." / ".." / "x64" / "Debug" / libName,
             fs::path(__FILE__).parent_path().parent_path().parent_path().parent_path() / ".." / "x64" / "Debug" / libName
         };
         for (const auto& cand : candidates) {

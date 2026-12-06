@@ -4,11 +4,23 @@
 #include <cstring>
 #include <filesystem>
 
-#include <Windows.h>
+#if defined(_WIN32)
+  #include <Windows.h>
+#endif
 
 #include <include/cef_app.h>
 #include <include/cef_browser.h>
 #include <include/cef_client.h>
+
+#if !defined(_WIN32)
+  #include <include/base/cef_callback.h>
+  #include <include/views/cef_browser_view.h>
+  #include <include/views/cef_window.h>
+  #include <include/wrapper/cef_closure_task.h>
+  #include <include/wrapper/cef_helpers.h>
+#endif
+
+#include "Backend/PlatformPaths.h"
 
 std::string DllFolder = "Special/";
 
@@ -24,17 +36,39 @@ constexpr size_t WND_SIZE_W = 1000;
 constexpr size_t WND_SIZE_H = 800;
 constexpr bool DEBUG_M = true;
 
-std::string MLF = "appData/Externals/Global Base/";
-std::vector<std::string> LoadFiles  = { MLF + "G1.hpp" };
-std::string LocalSaveFile("appData/Backend/AST/Base.json");
+std::string MLF;
+std::vector<std::string> LoadFiles;
+std::string LocalSaveFile;
 
 FlyCompiler FC{};
 DataManager DM{};
 
 CefRefPtr<NanoClient> client(new NanoClient);
 
+inline void initPortablePaths() {
+	namespace fs = std::filesystem;
+	const fs::path appData = flow_paths::getAppDataDir();
+	const fs::path writable = flow_paths::getWritableDataDir();
+	MLF = (appData / "Externals" / "Global Base").string() + "/";
+	LoadFiles = { (appData / "Externals" / "Global Base" / "G1.hpp").string() };
+	LocalSaveFile = (writable / "Backend" / "AST" / "Base.json").string();
+	DllFolder = (writable / "Special").string() + "/";
+}
+
+#if defined(_WIN32)
+
 LRESULT CALLBACK WndProcess(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 #include "Background Process Window/WndOthers.h"
+
+void flowHandleWindowCommand(const std::string& cmd, std::string& responseOut) {
+	if (g_mainWindow) {
+		if (cmd == "Drag") PostMessage(g_mainWindow, WM_APP_WIN_DRAG, 0, 0);
+		else if (cmd == "Min") PostMessage(g_mainWindow, WM_APP_WIN_MIN, 0, 0);
+		else if (cmd == "Max") PostMessage(g_mainWindow, WM_APP_WIN_MAX, 0, 0);
+		else if (cmd == "Close") PostMessage(g_mainWindow, WM_APP_WIN_CLOSE, 0, 0);
+	}
+	responseOut = (g_mainWindow && IsZoomed(g_mainWindow)) ? "1" : "0";
+}
 
 int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow) {
 
@@ -45,12 +79,14 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 		exit((int)code);
 	}
 
+	initPortablePaths();
+
 	{
 		CefSettings settings;
 		settings.no_sandbox = true;
 		settings.multi_threaded_message_loop = true;
 		{
-			std::string path = (std::filesystem::current_path() / "cef_cache"s).string();
+			std::string path = (flow_paths::getWritableDataDir() / "cef_cache").string();
 			CefString(&settings.cache_path).FromString(path);
 		}
 
@@ -82,10 +118,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 	ShowWindow(window, nCmdShow);
 	UpdateWindow(window);
 
-	
 	setUpBrowser(window, "app://local/appData/Frontend/index.html");
-
-	//ReSizeWnd(window);
 
 	MSG msg = {};
 	while (GetMessage(&msg, NULL, 0, 0) > 0) {
@@ -168,8 +201,6 @@ LRESULT CALLBACK WndProcess(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 
 		DM.LA.parseHeaderFiles(LoadFiles, LocalSaveFile, true);
 		DM.init();
-		
-
 		break;
 	}
 	case WM_SIZE: {
@@ -182,5 +213,106 @@ LRESULT CALLBACK WndProcess(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 		break;
 	}
 	return DefWindowProc(hWnd, uMsg, wParam, lParam);
-
 }
+
+#else
+
+static CefRefPtr<CefWindow> g_cefWindow;
+
+class FlowBrowserViewDelegate : public CefBrowserViewDelegate {
+public:
+	FlowBrowserViewDelegate() = default;
+private:
+	IMPLEMENT_REFCOUNTING(FlowBrowserViewDelegate);
+	DISALLOW_COPY_AND_ASSIGN(FlowBrowserViewDelegate);
+};
+
+class FlowWindowDelegate : public CefWindowDelegate {
+public:
+	explicit FlowWindowDelegate(CefRefPtr<CefBrowserView> browserView)
+		: m_browserView(browserView) {}
+
+	void OnWindowCreated(CefRefPtr<CefWindow> window) override {
+		g_cefWindow = window;
+		window->AddChildView(m_browserView);
+		window->Show();
+		m_browserView->RequestFocus();
+	}
+
+	void OnWindowDestroyed(CefRefPtr<CefWindow> window) override {
+		m_browserView = nullptr;
+		g_cefWindow = nullptr;
+		CefQuitMessageLoop();
+	}
+
+	bool IsFrameless(CefRefPtr<CefWindow> window) override {
+		return true;
+	}
+
+	CefRect GetInitialBounds(CefRefPtr<CefWindow> window) override {
+		return CefRect(160, 120, static_cast<int>(WND_SIZE_W), static_cast<int>(WND_SIZE_H));
+	}
+
+private:
+	CefRefPtr<CefBrowserView> m_browserView;
+	IMPLEMENT_REFCOUNTING(FlowWindowDelegate);
+	DISALLOW_COPY_AND_ASSIGN(FlowWindowDelegate);
+};
+
+void flowHandleWindowCommand(const std::string& cmd, std::string& responseOut) {
+	responseOut = (g_cefWindow && g_cefWindow->IsMaximized()) ? "1" : "0";
+	CefPostTask(TID_UI, base::BindOnce([](std::string c) {
+		if (!g_cefWindow) return;
+		if (c == "Min") {
+			g_cefWindow->Minimize();
+		} else if (c == "Max") {
+			if (g_cefWindow->IsMaximized()) g_cefWindow->Restore();
+			else g_cefWindow->Maximize();
+		} else if (c == "Close") {
+			g_cefWindow->Close();
+		}
+	}, cmd));
+}
+
+int main(int argc, char* argv[]) {
+	CefMainArgs mainArgs(argc, argv);
+	CefRefPtr<NanoApp> pApp(new NanoApp);
+
+	if (const int code = CefExecuteProcess(mainArgs, pApp.get(), nullptr); code >= 0) {
+		return code;
+	}
+
+	initPortablePaths();
+
+	CefSettings settings;
+	settings.no_sandbox = true;
+	std::string cachePath = (flow_paths::getWritableDataDir() / "cef_cache").string();
+	CefString(&settings.cache_path).FromString(cachePath);
+
+	if (!CefInitialize(mainArgs, settings, pApp.get(), nullptr)) {
+		return 1;
+	}
+
+	DM.LA.parseHeaderFiles(LoadFiles, LocalSaveFile, true);
+	DM.init();
+
+	CefBrowserSettings bSetting;
+	bSetting.javascript = STATE_ENABLED;
+	bSetting.javascript_access_clipboard = STATE_ENABLED;
+
+	CefRefPtr<CefBrowserView> browserView = CefBrowserView::CreateBrowserView(
+		client,
+		"app://local/appData/Frontend/index.html",
+		bSetting,
+		nullptr,
+		nullptr,
+		new FlowBrowserViewDelegate()
+	);
+	CefWindow::CreateTopLevelWindow(new FlowWindowDelegate(browserView));
+
+	CefRunMessageLoop();
+	CefShutdown();
+	return 0;
+}
+
+#endif

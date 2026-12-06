@@ -1,7 +1,10 @@
 #define NOMINMAX
 #pragma once
 
-#include <Windows.h>
+#if defined(_WIN32)
+  #include <Windows.h>
+  extern HWND g_mainWindow;
+#endif
 
 #include <include/cef_app.h>
 #include <include/cef_browser.h>
@@ -9,8 +12,6 @@
 
 #include "CefHandlers/ResoureFileHandler/FileResoureHandler.hpp"
 #include "CefHandlers/QuerryHandler/QuerryHandler.h"
-
-extern HWND g_mainWindow;
 
 class NanoClient : public CefClient, public CefLifeSpanHandler {
 private:
@@ -22,13 +23,18 @@ public:
 
 	virtual void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
 		m_browser = browser;
+#if defined(_WIN32)
 		if (g_mainWindow) {
 			PostMessage(g_mainWindow, WM_SIZE, 0, 0);
 		}
+#endif
 	}
 
 	virtual void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
 		m_browser = nullptr;
+#if !defined(_WIN32)
+		CefQuitMessageLoop();
+#endif
 	}
 
 	CefRefPtr<CefBrowser> GetBrowser() { return m_browser; }

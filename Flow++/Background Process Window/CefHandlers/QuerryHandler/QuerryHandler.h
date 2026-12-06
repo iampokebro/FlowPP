@@ -8,8 +8,6 @@
 #include <cmath>
 #include <fstream>
 
-#include <Windows.h>
-
 #include "include/cef_resource_handler.h"
 #include "include/cef_response.h"
 #include "include/cef_request.h"
@@ -22,7 +20,7 @@
 #include "../../../Backend/DataManager.h"
 
 extern DataManager DM;
-extern HWND g_mainWindow;
+void flowHandleWindowCommand(const std::string& cmd, std::string& responseOut);
 
 class NanoQueryHandler : public CefResourceHandler {
 private:
@@ -42,13 +40,7 @@ public:
 		std::string call = ExtractPhrase(querry, "Call=");
 		if (call == "win") {
 			std::string cmd = ExtractPhrase(querry, "CMD=");
-			if (g_mainWindow) {
-				if (cmd == "Drag") PostMessage(g_mainWindow, WM_APP + 101, 0, 0);
-				else if (cmd == "Min") PostMessage(g_mainWindow, WM_APP + 102, 0, 0);
-				else if (cmd == "Max") PostMessage(g_mainWindow, WM_APP + 103, 0, 0);
-				else if (cmd == "Close") PostMessage(g_mainWindow, WM_APP + 104, 0, 0);
-			}
-			response_data_ = (g_mainWindow && IsZoomed(g_mainWindow)) ? "1" : "0";
+			flowHandleWindowCommand(cmd, response_data_);
 			callback->Continue();
 			return true;
 		}

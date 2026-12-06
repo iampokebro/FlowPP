@@ -14,6 +14,7 @@
 #include "include/cef_scheme.h"
 
 #include "include/cef_parser.h"
+#include "../../../Backend/PlatformPaths.h"
 
 using namespace std::literals;
 
@@ -27,14 +28,43 @@ public:
 		if (!CefParseURL(url, parts)) return false;
 
 		std::string rpath = CefString(&parts.path);
-		if (rpath[0] == '/') rpath = rpath.substr(1);
+		if (!rpath.empty() && rpath[0] == '/') rpath = rpath.substr(1);
 
-		if (rpath.empty() || rpath == "/") rpath = "index.html";;
+		if (rpath.empty() || rpath == "/") rpath = "index.html";
 
-		filepath = (std::filesystem::current_path() / rpath).string();
-		std::cout << "Attempting to load: " << filepath << " | Exists: " << std::filesystem::exists(filepath) << "\n";
+		namespace fs = std::filesystem;
+		std::error_code ec;
+		const fs::path appDataDir = flow_paths::getAppDataDir();
+		const fs::path writableDir = flow_paths::getWritableDataDir();
+		const fs::path exeDir = flow_paths::getExecutableDir();
 
-		if (std::filesystem::exists(filepath)) {
+		std::string stripped = rpath;
+		if (stripped.rfind("appData/", 0) == 0) {
+			stripped = stripped.substr(8);
+		}
+
+		const fs::path candidates[] = {
+			writableDir / stripped,
+			writableDir / rpath,
+			appDataDir / stripped,
+			appDataDir.parent_path() / rpath,
+			exeDir / rpath,
+			fs::current_path(ec) / rpath
+		};
+
+		filepath.clear();
+		for (const auto& cand : candidates) {
+			if (fs::exists(cand, ec) && fs::is_regular_file(cand, ec)) {
+				filepath = cand;
+				break;
+			}
+		}
+		if (filepath.empty()) {
+			filepath = exeDir / rpath;
+		}
+		std::cout << "Attempting to load: " << filepath << " | Exists: " << fs::exists(filepath, ec) << "\n";
+
+		if (fs::exists(filepath, ec)) {
 			_fileStream.open(filepath, std::ios::binary | std::ios::ate);
 			if (_fileStream.is_open()) {
 				fileSize = _fileStream.tellg();

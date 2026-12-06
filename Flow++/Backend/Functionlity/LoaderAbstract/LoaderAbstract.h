@@ -45,7 +45,10 @@ public:
                 CXTranslationUnit_None
             );
 
-            assert(translationUnit && "Failed To Parse Header");
+            if (!translationUnit) {
+                std::cerr << "LoaderAbstract: Failed to parse header: " << File << "\n";
+                continue;
+            }
 
             CXCursor rootCursor = clang_getTranslationUnitCursor(translationUnit);
             clang_visitChildren(rootCursor, astVisitor, this);

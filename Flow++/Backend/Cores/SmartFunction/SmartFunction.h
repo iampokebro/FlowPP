@@ -7,6 +7,7 @@
 #include <filesystem>
 
 #include "../../Functionlity/ManagerVariable/ManagerVariable.h"
+#include "../../PlatformPaths.h"
 
 #include "StringParser.h"
 
@@ -14,20 +15,27 @@ using namespace std::literals;
 
 inline std::string resolveManagerVariableHeaderPath() {
     namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path bundled = flow_paths::getAppDataDir() / "Backend" / "Include" / "ManagerVariable.h";
+    if (fs::exists(bundled, ec)) {
+        return fs::weakly_canonical(bundled, ec).generic_string();
+    }
+
     const fs::path rel = fs::path("Backend") / "Functionlity" / "ManagerVariable" / "ManagerVariable.h";
     const fs::path candidates[] = {
+        flow_paths::getExecutableDir() / "appData" / "Backend" / "Include" / "ManagerVariable.h",
+        fs::current_path() / "appData" / "Backend" / "Include" / "ManagerVariable.h",
         fs::current_path() / ".." / ".." / "Flow++" / rel,
         fs::current_path() / rel,
         fs::current_path() / "Flow++" / rel,
         fs::path(__FILE__).parent_path().parent_path().parent_path() / rel
     };
     for (const auto& cand : candidates) {
-        std::error_code ec;
         if (fs::exists(cand, ec)) {
             return fs::weakly_canonical(cand, ec).generic_string();
         }
     }
-    return (fs::current_path() / ".." / ".." / "Flow++" / rel).generic_string();
+    return bundled.generic_string();
 }
 
 inline std::string cpath = std::filesystem::current_path().generic_string();
@@ -172,7 +180,12 @@ private://today i have to do something about fly compilation
         }
 
         Code = header +
-            "extern \"C\" __declspec(dllexport) void " + FuncName +
+            "#if defined(_WIN32)\n"
+            "#define FLOW_FN_EXPORT __declspec(dllexport)\n"
+            "#else\n"
+            "#define FLOW_FN_EXPORT __attribute__((visibility(\"default\")))\n"
+            "#endif\n"
+            "extern \"C\" FLOW_FN_EXPORT void " + FuncName +
             "(ManagerVariable* Local = nullptr, ManagerVariable* Global = nullptr) {\n" +
             "if (Local != nullptr) {\n" +
             Code +
