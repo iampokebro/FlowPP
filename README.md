@@ -1,4 +1,5 @@
 # FLOW++
+COPYRIGHT hold by IAMPOKEBRO aka Himanshu Prem Singh Mahar
 A software aka new Programing Language for fast prototyping by node connection
 currently unfinished not a workable product.
 made with C++-Nano Cef For Complete Backend, And frontend is HTML, JAVASCRIPT and CSS
@@ -30,3 +31,6 @@ you skip that x64/Debug file but Remeber to copy the appData File
 
 
 <img width="1450" height="626" alt="Screenshot 2026-11-29 115542" src="https://github.com/user-attachments/assets/11852bdc-35bc-437c-babb-991db885e512" />
+
+
+frontend is just ai vibe coded...
