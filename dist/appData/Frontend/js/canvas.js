@@ -27,10 +27,13 @@ export class GraphCanvas {
         this.wires = [];
         this.selectedWireId = null;
         this.dragWire = null;
+        this.dragNode = null;
+        this.wireRafPending = false;
         this.wireIdCounter = 0;
 
         this.initWireLayer();
         this.initPanEvents();
+        this.initDragEvents();
         this.initZoomEvents();
         this.initWireEvents();
         this.updateTransform();
@@ -56,17 +59,18 @@ export class GraphCanvas {
                     to { stroke-dashoffset: -28; }
                 }
                 .wire-path-flow {
-                    stroke-dasharray: 10 4;
-                    animation: wireFlow 0.75s linear infinite;
+                    stroke-dasharray: none;
                 }
                 .wire-path-selected {
                     stroke: #facc15 !important;
-                    filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.75));
+                    stroke-dasharray: 8 4;
+                    animation: wireFlow 0.75s linear infinite;
                 }
                 .wire-path-executing {
                     stroke: #fde047 !important;
                     stroke-width: 3.5 !important;
-                    filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.9));
+                    stroke-dasharray: 10 4;
+                    animation: wireFlow 0.55s linear infinite;
                 }
             </style>
         `;
@@ -91,9 +95,18 @@ export class GraphCanvas {
     }
 
     initPanEvents() {
-        this.viewport.addEventListener('mousemove', (e) => {
+        window.addEventListener('mousemove', (e) => {
             this.lastMouseClientX = e.clientX;
             this.lastMouseClientY = e.clientY;
+
+            if (this.dragNode) {
+                const { nodeEl, offsetX, offsetY } = this.dragNode;
+                const world = this.clientToWorld(e.clientX, e.clientY);
+                nodeEl.style.left = `${world.x - offsetX}px`;
+                nodeEl.style.top = `${world.y - offsetY}px`;
+                this.scheduleWireUpdate();
+                return;
+            }
 
             if (this.dragWire) {
                 const end = this.clientToWorld(e.clientX, e.clientY);
@@ -124,6 +137,12 @@ export class GraphCanvas {
         window.addEventListener('mouseup', (e) => {
             this.isPanning = false;
 
+            if (this.dragNode) {
+                this.dragNode.nodeEl.classList.remove('is-dragging');
+                this.dragNode = null;
+                this.updateWires();
+            }
+
             if (!this.dragWire) return;
             const targetPin = e.target.closest?.('.wire-pin');
             if (targetPin && this.dragWire.fromPin !== targetPin) {
@@ -131,6 +150,39 @@ export class GraphCanvas {
             }
             this.previewPath.style.display = 'none';
             this.dragWire = null;
+        });
+    }
+
+    initDragEvents() {
+        // Single delegated drag handler on worldCanvas avoids per-node global listeners
+        this.worldCanvas.addEventListener('mousedown', (e) => {
+            const nodeEl = e.target.closest?.('.bp-node');
+            if (!nodeEl) return;
+            this.bringToFront(nodeEl);
+
+            const header = e.target.closest?.('.bp-header');
+            if (!header || nodeEl.classList.contains('init-node--fullscreen')) return;
+            if (e.target.closest('.btn-remove, .btn-ide-win, .wire-pin, button, input, select')) return;
+
+            e.stopPropagation();
+            nodeEl.classList.add('is-dragging');
+            const startWorld = this.clientToWorld(e.clientX, e.clientY);
+            const currentLeft = parseFloat(nodeEl.style.left) || 0;
+            const currentTop = parseFloat(nodeEl.style.top) || 0;
+            this.dragNode = {
+                nodeEl,
+                offsetX: startWorld.x - currentLeft,
+                offsetY: startWorld.y - currentTop
+            };
+        });
+    }
+
+    scheduleWireUpdate() {
+        if (this.wireRafPending) return;
+        this.wireRafPending = true;
+        requestAnimationFrame(() => {
+            this.wireRafPending = false;
+            this.updateWires();
         });
     }
 
@@ -429,25 +481,31 @@ export class GraphCanvas {
     }
 
     updateWires() {
-        this.wires = this.wires.filter(w => {
+        // Read all pin coordinates first before writing SVG attributes to avoid layout thrashing
+        const nextList = [];
+        const paths = [];
+        for (const w of this.wires) {
             if (!w.outPin.isConnected || !w.inPin.isConnected) {
                 this.syncNodeConnectionMetadata(w.outPin, w.inPin, false);
                 w.group.remove();
-                return false;
+                continue;
             }
-            const d = this.makeBezier(
-                this.getPinWorldCenter(w.outPin),
-                this.getPinWorldCenter(w.inPin)
-            );
-            w.hitPath.setAttribute('d', d);
-            w.basePath.setAttribute('d', d);
-            w.animPath.setAttribute('d', d);
-            return true;
-        });
+            nextList.push(w);
+            paths.push({
+                wire: w,
+                d: this.makeBezier(this.getPinWorldCenter(w.outPin), this.getPinWorldCenter(w.inPin))
+            });
+        }
+        this.wires = nextList;
+        for (const item of paths) {
+            item.wire.hitPath.setAttribute('d', item.d);
+            item.wire.basePath.setAttribute('d', item.d);
+            item.wire.animPath.setAttribute('d', item.d);
+        }
     }
 
     updateTransform() {
-        this.worldCanvas.style.transform = `translate(${this.panX}px, ${this.panY}px) scale(${this.zoom})`;
+        this.worldCanvas.style.transform = `translate3d(${this.panX}px, ${this.panY}px, 0) scale(${this.zoom})`;
 
         const major = 120 * this.zoom;
         const minor = 24 * this.zoom;
@@ -462,7 +520,6 @@ export class GraphCanvas {
         if (this.onZoomChange) {
             this.onZoomChange(this.zoom);
         }
-        this.updateWires();
     }
 
     getSpawnCoordsFromCursor() {
@@ -485,45 +542,6 @@ export class GraphCanvas {
         nodeEl.style.top = `${y}px`;
         this.worldCanvas.appendChild(nodeEl);
         this.bringToFront(nodeEl);
-        this.makeDraggable(nodeEl);
         this.updateWires();
-    }
-
-    makeDraggable(nodeEl) {
-        const header = nodeEl.querySelector('.bp-header');
-        let isDragging = false;
-        let offsetX = 0;
-        let offsetY = 0;
-
-        nodeEl.addEventListener('mousedown', () => this.bringToFront(nodeEl));
-
-        header.addEventListener('mousedown', (e) => {
-            if (e.target.closest('.btn-remove, .wire-pin, button')) return;
-            e.stopPropagation();
-            isDragging = true;
-            nodeEl.classList.add('is-dragging');
-            this.bringToFront(nodeEl);
-
-            const startWorld = this.clientToWorld(e.clientX, e.clientY);
-            const currentLeft = parseFloat(nodeEl.style.left) || 0;
-            const currentTop = parseFloat(nodeEl.style.top) || 0;
-            offsetX = startWorld.x - currentLeft;
-            offsetY = startWorld.y - currentTop;
-        });
-
-        window.addEventListener('mousemove', (e) => {
-            if (!isDragging) return;
-            const world = this.clientToWorld(e.clientX, e.clientY);
-            nodeEl.style.left = `${world.x - offsetX}px`;
-            nodeEl.style.top = `${world.y - offsetY}px`;
-            this.updateWires();
-        });
-
-        window.addEventListener('mouseup', () => {
-            if (isDragging) {
-                isDragging = false;
-                nodeEl.classList.remove('is-dragging');
-            }
-        });
     }
 }

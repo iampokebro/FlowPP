@@ -27,6 +27,7 @@ function populateStarterBlueprint(canvas) {
     if (fnNameInp) fnNameInp.value = 'add';
     if (rTypeInp) rTypeInp.value = 'int';
     if (codeArea) codeArea.value = 'int i = 2;';
+    fnNodeObj.syncEditor?.();
     canvas.addNode(fnEl, 45, 75);
 
     const sfuncObj = buildSFuncNode({ fName: 'add', scopeName: 'Global' });
