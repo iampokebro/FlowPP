@@ -5,6 +5,15 @@ import {
     getCachedVarSpaces,
     subscribeVarSpaces
 } from '../varSpaceRegistry.js';
+import {
+    beginWork,
+    emitSignal,
+    endWork,
+    getRunEpoch,
+    isCycleStopped,
+    nextCycleId,
+    readInputPinValue
+} from '../flowEngine.js';
 
 const VAR_TYPES = ['int', 'float', 'double', 'char', 'string', 'bool'];
 const DEFAULT_VALUES = {
@@ -75,6 +84,7 @@ export function buildCreateVarNode({ spaceName = 'Global', varName = '', varType
     const initialSpace = (spaceName || 'Global').trim() || 'Global';
     let selectedType = varType || 'int';
     let selectedAddress = '';
+    let valueSnapshot = DEFAULT_VALUES[selectedType] ?? '0';
 
     const nodeEl = document.createElement('div');
     const nodeId = generateNodeId('varc');
@@ -88,12 +98,22 @@ export function buildCreateVarNode({ spaceName = 'Global', varName = '', varType
     nodeEl.innerHTML = `
         <div class="bp-header">
             <div class="bp-title">
+                <span class="wire-pin wire-pin--signal wire-in" data-pin="in" data-pin-kind="signal" data-pin-name="exec_in" title="Input Run Signal"></span>
                 <span class="exec-pin"></span>
                 <span class="var-node-title">Create Var #${varNodeCounter}</span>
             </div>
             <div class="lspace-header-actions">
+                <div class="bp-socket-stack">
+                    <div class="bp-socket-row">
+                        <span class="socket-label socket-label--sig">Sig</span>
+                        <span class="wire-pin wire-pin--signal wire-pin--out wire-out" data-pin="out" data-pin-kind="signal" data-pin-name="exec_out" title="Output Run Signal"></span>
+                    </div>
+                    <div class="bp-socket-row">
+                        <span class="socket-label socket-label--data">Var</span>
+                        <span class="wire-pin wire-pin--data wire-pin--out wire-out" data-pin="out" data-pin-kind="data" data-pin-name="var_out" title="Share Variable & Value Snapshot"></span>
+                    </div>
+                </div>
                 <button type="button" class="btn-remove" title="Remove Node">×</button>
-                <span class="wire-pin wire-pin--out wire-out" data-pin="out" data-pin-name="var_out" title="Share Variable Reference"></span>
             </div>
         </div>
         <div class="bp-body var-body-compact">
@@ -106,7 +126,7 @@ export function buildCreateVarNode({ spaceName = 'Global', varName = '', varType
                 <input type="text" class="inp-var-name" value="${escapeHtml(varName)}" placeholder="Name...">
             </div>
             <div class="var-row-action">
-                <input type="text" class="inp-var-val" value="${escapeHtml(DEFAULT_VALUES[selectedType] ?? '0')}" placeholder="Value...">
+                <input type="text" class="inp-var-val" value="${escapeHtml(valueSnapshot)}" placeholder="Value...">
                 <button type="button" class="btn-var-exec">Create</button>
             </div>
             <div class="var-status-bar">
@@ -125,6 +145,7 @@ export function buildCreateVarNode({ spaceName = 'Global', varName = '', varType
     const execBtn = nodeEl.querySelector('.btn-var-exec');
     const timingEl = nodeEl.querySelector('.node-timing');
     const statusMsgEl = nodeEl.querySelector('.var-status-msg');
+    const varOutPin = nodeEl.querySelector('.wire-pin[data-pin-name="var_out"]');
 
     const effectiveSpace = () => spaceInput.value.trim() || 'Global';
 
@@ -137,6 +158,7 @@ export function buildCreateVarNode({ spaceName = 'Global', varName = '', varType
     typeSelect.addEventListener('change', () => {
         selectedType = typeSelect.value;
         valInput.value = DEFAULT_VALUES[selectedType] ?? '';
+        valueSnapshot = valInput.value;
     });
 
     nameInput.addEventListener('input', () => {
@@ -144,52 +166,78 @@ export function buildCreateVarNode({ spaceName = 'Global', varName = '', varType
         titleEl.textContent = v ? `Create : ${v}` : `Create Var #${varNodeCounter}`;
     });
 
-    execBtn.addEventListener('click', async () => {
+    const executeCreate = async (signal = null) => {
         const sname = effectiveSpace();
         const vname = nameInput.value.trim();
         const vtype = typeSelect.value;
         const val = valInput.value;
+        const runEpoch = signal?.runEpoch ?? getRunEpoch();
+        const cycleId = signal?.cycleId ?? nextCycleId();
+        const threadId = signal?.threadId || 'Manual';
+
+        if (signal && isCycleStopped(cycleId, runEpoch)) return false;
 
         if (!vname) {
             statusMsgEl.style.color = '#f87171';
             statusMsgEl.textContent = 'Name required';
-            return;
+            return false;
         }
 
-        execBtn.disabled = true;
+        const workToken = beginWork(nodeId, cycleId);
         const t0 = performance.now();
         try {
             const url = `app://func?Call=lvSpace&SName=${encodeURIComponent(sname)}&VName=${encodeURIComponent(vname)}&CMD=C&Type=${encodeURIComponent(vtype)}&Val=${encodeURIComponent(val)}`;
             const res = await fetch(url);
             const text = (await res.text()).trim();
             const elapsed = (performance.now() - t0).toFixed(2);
-            const ok = res.ok && text === 'Successful';
+            if (signal && isCycleStopped(cycleId, runEpoch)) return false;
 
+            const ok = res.ok && text === 'Successful';
             timingEl.textContent = `⏱ ${elapsed} ms`;
             statusMsgEl.style.color = ok ? '#4ade80' : '#f87171';
             statusMsgEl.textContent = ok ? `${sname}.${vname} = ${val}` : (text || 'Failed');
 
             if (ok) {
+                valueSnapshot = val;
+                if (varOutPin) varOutPin.dataset.storedValue = valueSnapshot;
                 titleEl.textContent = `Create : ${vname}`;
                 await fetchVarSpaces();
+                endWork(workToken);
+                await emitSignal(nodeId, 'exec_out', {
+                    runEpoch,
+                    cycleId,
+                    threadId,
+                    active: true,
+                    value: valueSnapshot
+                });
             }
+            return ok;
         } catch (err) {
             timingEl.textContent = `⏱ ${(performance.now() - t0).toFixed(2)} ms`;
             statusMsgEl.style.color = '#f87171';
             statusMsgEl.textContent = err.message;
+            return false;
         } finally {
-            execBtn.disabled = false;
+            endWork(workToken);
+        }
+    };
+
+    execBtn.addEventListener('click', () => executeCreate());
+
+    registerNode(nodeId, nodeEl, {
+        getData: () => ({
+            nodeType: 'varCreate',
+            spaceName: effectiveSpace(),
+            varName: nameInput.value.trim(),
+            varType: typeSelect.value,
+            value: valueSnapshot,
+            address: selectedAddress
+        }),
+        getPinValue: (pinName) => (pinName === 'var_out' ? valueSnapshot : undefined),
+        onSignal: async (_pinName, signal) => {
+            await executeCreate(signal);
         }
     });
-
-    registerNode(nodeId, nodeEl, () => ({
-        nodeType: 'varCreate',
-        spaceName: effectiveSpace(),
-        varName: nameInput.value.trim(),
-        varType: typeSelect.value,
-        value: valInput.value,
-        address: selectedAddress
-    }));
 
     nodeEl.querySelector('.btn-remove').addEventListener('click', () => {
         unregisterNode(nodeId);
@@ -206,6 +254,7 @@ export function buildUseVarNode({ spaceName = 'Global', varName = '', varType = 
     let selectedVarName = varName || '';
     let selectedVarType = varType || 'int';
     let selectedAddress = '';
+    let valueSnapshot = '';
     let spaceVars = [];
 
     const nodeEl = document.createElement('div');
@@ -216,13 +265,22 @@ export function buildUseVarNode({ spaceName = 'Global', varName = '', varType = 
     nodeEl.innerHTML = `
         <div class="bp-header">
             <div class="bp-title">
-                <span class="wire-pin wire-in" data-pin="in" data-pin-name="var_in" title="Space / Var Reference"></span>
-                <span class="exec-pin"></span>
+                <span class="wire-pin wire-pin--signal wire-in" data-pin="in" data-pin-kind="signal" data-pin-name="exec_in" title="Input Run Signal"></span>
+                <span class="wire-pin wire-pin--data wire-in" data-pin="in" data-pin-kind="data" data-pin-name="var_in" title="Space / Var / Snapshot Input"></span>
                 <span class="var-node-title">${selectedVarName ? `Use : ${escapeHtml(selectedVarName)}` : `Use Var #${varNodeCounter}`}</span>
             </div>
             <div class="lspace-header-actions">
+                <div class="bp-socket-stack">
+                    <div class="bp-socket-row">
+                        <span class="socket-label socket-label--sig">Sig</span>
+                        <span class="wire-pin wire-pin--signal wire-pin--out wire-out" data-pin="out" data-pin-kind="signal" data-pin-name="exec_out" title="Output Run Signal"></span>
+                    </div>
+                    <div class="bp-socket-row">
+                        <span class="socket-label socket-label--data">Var</span>
+                        <span class="wire-pin wire-pin--data wire-pin--out wire-out" data-pin="out" data-pin-kind="data" data-pin-name="var_out" title="Share Variable & Value Snapshot"></span>
+                    </div>
+                </div>
                 <button type="button" class="btn-remove" title="Remove Node">×</button>
-                <span class="wire-pin wire-pin--out wire-out" data-pin="out" data-pin-name="var_out" title="Share Variable Reference"></span>
             </div>
         </div>
         <div class="bp-body var-body-compact">
@@ -249,6 +307,8 @@ export function buildUseVarNode({ spaceName = 'Global', varName = '', varType = 
     `;
 
     const titleEl = nodeEl.querySelector('.var-node-title');
+    const varInPin = nodeEl.querySelector('.wire-pin[data-pin-name="var_in"]');
+    const varOutPin = nodeEl.querySelector('.wire-pin[data-pin-name="var_out"]');
     const spaceInput = nodeEl.querySelector('.inp-var-space');
     const spaceDropdown = nodeEl.querySelector('.var-space-dropdown');
     const varTypeBadge = nodeEl.querySelector('.var-type-badge');
@@ -271,6 +331,8 @@ export function buildUseVarNode({ spaceName = 'Global', varName = '', varType = 
             if (matchVar) {
                 selectedVarType = matchVar.Type;
                 varTypeBadge.textContent = matchVar.Type;
+                valueSnapshot = matchVar.Value ?? valueSnapshot;
+                if (varOutPin) varOutPin.dataset.storedValue = valueSnapshot;
                 if (!valInput.value) valInput.value = matchVar.Value ?? '';
             }
         }
@@ -299,6 +361,8 @@ export function buildUseVarNode({ spaceName = 'Global', varName = '', varType = 
                 nameInput.value = selectedVarName;
                 varTypeBadge.textContent = selectedVarType;
                 valInput.value = opt.dataset.val ?? '';
+                valueSnapshot = valInput.value;
+                if (varOutPin) varOutPin.dataset.storedValue = valueSnapshot;
                 titleEl.textContent = `Use : ${selectedVarName}`;
                 nameDropdown.classList.add('hidden');
             });
@@ -332,15 +396,16 @@ export function buildUseVarNode({ spaceName = 'Global', varName = '', varType = 
     });
 
     nodeEl.addEventListener('wire-connection-change', async (e) => {
+        if (e.detail.inPin !== varInPin) return;
         const connectedId = e.detail.sourceNodeId;
         if (connectedId) {
             const src = getID(connectedId);
-            if (src?.spaceName) {
+            if (src?.spaceName && src.nodeType === 'LocalSpace') {
                 wiredSpace = src.spaceName;
                 spaceInput.value = wiredSpace;
                 spaceInput.readOnly = true;
             }
-            if (src?.varName) {
+            if (src?.varName && e.detail.sourcePinName !== 'return_out') {
                 selectedVarName = src.varName;
                 nameInput.value = src.varName;
                 if (src.varType) {
@@ -351,7 +416,7 @@ export function buildUseVarNode({ spaceName = 'Global', varName = '', varType = 
             }
             await refreshSpaceVars();
             statusMsgEl.style.color = '#38bdf8';
-            statusMsgEl.textContent = `Linked: ${effectiveSpace()}`;
+            statusMsgEl.textContent = `Linked: ${e.detail.sourcePinName || effectiveSpace()}`;
         } else {
             wiredSpace = '';
             spaceInput.readOnly = false;
@@ -362,53 +427,84 @@ export function buildUseVarNode({ spaceName = 'Global', varName = '', varType = 
         }
     });
 
-    execBtn.addEventListener('click', async () => {
+    const executeUpdate = async (signal = null) => {
         const sname = effectiveSpace();
         const vname = nameInput.value.trim();
-        const val = valInput.value;
+        const runEpoch = signal?.runEpoch ?? getRunEpoch();
+        const cycleId = signal?.cycleId ?? nextCycleId();
+        const threadId = signal?.threadId || 'Manual';
+
+        if (signal && isCycleStopped(cycleId, runEpoch)) return false;
 
         if (!vname) {
             statusMsgEl.style.color = '#f87171';
             statusMsgEl.textContent = 'Select a variable';
-            return;
+            return false;
         }
 
-        execBtn.disabled = true;
+        const srcNode = varInPin?.dataset.connectedFromId ? getID(varInPin.dataset.connectedFromId) : null;
+        const isDataFeed = srcNode && srcNode.nodeType !== 'LocalSpace';
+        const wiredVal = isDataFeed ? readInputPinValue(varInPin, undefined) : undefined;
+        const val = wiredVal !== undefined ? String(wiredVal) : valInput.value;
+        if (wiredVal !== undefined) valInput.value = val;
+
+        const workToken = beginWork(nodeId, cycleId);
         const t0 = performance.now();
         try {
             const url = `app://func?Call=lvSpace&SName=${encodeURIComponent(sname)}&VName=${encodeURIComponent(vname)}&CMD=S&Val=${encodeURIComponent(val)}`;
             const res = await fetch(url);
             const text = (await res.text()).trim();
             const elapsed = (performance.now() - t0).toFixed(2);
-            const ok = res.ok && text === 'Successful';
+            if (signal && isCycleStopped(cycleId, runEpoch)) return false;
 
+            const ok = res.ok && text === 'Successful';
             timingEl.textContent = `⏱ ${elapsed} ms`;
             statusMsgEl.style.color = ok ? '#4ade80' : '#f87171';
             statusMsgEl.textContent = ok ? `${sname}.${vname} = ${val}` : (text || 'Failed');
 
             if (ok) {
                 selectedVarName = vname;
+                valueSnapshot = val;
+                if (varOutPin) varOutPin.dataset.storedValue = valueSnapshot;
                 titleEl.textContent = `Use : ${vname}`;
                 await fetchVarSpaces();
                 await refreshSpaceVars();
+                endWork(workToken);
+                await emitSignal(nodeId, 'exec_out', {
+                    runEpoch,
+                    cycleId,
+                    threadId,
+                    active: true,
+                    value: valueSnapshot
+                });
             }
+            return ok;
         } catch (err) {
             timingEl.textContent = `⏱ ${(performance.now() - t0).toFixed(2)} ms`;
             statusMsgEl.style.color = '#f87171';
             statusMsgEl.textContent = err.message;
+            return false;
         } finally {
-            execBtn.disabled = false;
+            endWork(workToken);
+        }
+    };
+
+    execBtn.addEventListener('click', () => executeUpdate());
+
+    registerNode(nodeId, nodeEl, {
+        getData: () => ({
+            nodeType: 'varUse',
+            spaceName: effectiveSpace(),
+            varName: nameInput.value.trim(),
+            varType: selectedVarType,
+            value: valueSnapshot,
+            address: selectedAddress
+        }),
+        getPinValue: (pinName) => (pinName === 'var_out' ? valueSnapshot : undefined),
+        onSignal: async (_pinName, signal) => {
+            await executeUpdate(signal);
         }
     });
-
-    registerNode(nodeId, nodeEl, () => ({
-        nodeType: 'varUse',
-        spaceName: effectiveSpace(),
-        varName: nameInput.value.trim(),
-        varType: selectedVarType,
-        value: valInput.value,
-        address: selectedAddress
-    }));
 
     nodeEl.querySelector('.btn-remove').addEventListener('click', () => {
         unsubscribe();

@@ -63,6 +63,11 @@ export class GraphCanvas {
                     stroke: #facc15 !important;
                     filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.75));
                 }
+                .wire-path-executing {
+                    stroke: #fde047 !important;
+                    stroke-width: 3.5 !important;
+                    filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.9));
+                }
             </style>
         `;
 
@@ -238,6 +243,7 @@ export class GraphCanvas {
             this.clearSelectedWire();
             const start = this.getPinWorldCenter(pin);
             this.dragWire = { fromPin: pin, start };
+            this.previewPath.setAttribute('stroke', pin.dataset.pinKind === 'signal' ? '#10b981' : '#38bdf8');
             this.previewPath.style.display = '';
             this.previewPath.setAttribute('d', this.makeBezier(start, start));
         });
@@ -279,12 +285,18 @@ export class GraphCanvas {
         const outNode = outPin.closest('.bp-node');
         const inNode = inPin.closest('.bp-node');
         const sourceId = isConnecting ? (outNode?.dataset.nodeId || '') : '';
+        const sourcePin = isConnecting ? (outPin.dataset.pinName || '') : '';
+        const sourceKind = isConnecting ? (outPin.dataset.pinKind || 'data') : '';
 
         if (isConnecting && sourceId) {
             inPin.dataset.connectedFromId = sourceId;
+            inPin.dataset.connectedFromPin = sourcePin;
+            inPin.dataset.connectedFromKind = sourceKind;
             if (inNode) inNode.dataset.sourceNodeId = sourceId;
         } else {
             delete inPin.dataset.connectedFromId;
+            delete inPin.dataset.connectedFromPin;
+            delete inPin.dataset.connectedFromKind;
             if (inNode) {
                 const remainingInPin = inNode.querySelector('.wire-pin[data-pin="in"][data-connected-from-id]');
                 if (remainingInPin) {
@@ -299,11 +311,23 @@ export class GraphCanvas {
             inNode.dispatchEvent(new CustomEvent('wire-connection-change', {
                 detail: {
                     sourceNodeId: sourceId || null,
+                    sourcePinName: sourcePin || null,
+                    sourcePinKind: sourceKind || null,
                     inPin,
                     outPin
                 }
             }));
         }
+    }
+
+    getWiresFromPin(nodeId, outPinName = null) {
+        return this.wires.filter(w => {
+            if (!w.outPin?.isConnected || !w.inPin?.isConnected) return false;
+            const srcId = w.outPin.closest('.bp-node')?.dataset.nodeId;
+            if (srcId !== nodeId) return false;
+            if (outPinName && w.outPin.dataset.pinName !== outPinName) return false;
+            return true;
+        });
     }
 
     createWire(pinA, pinB) {
@@ -342,14 +366,17 @@ export class GraphCanvas {
         hitPath.setAttribute('stroke', 'transparent');
         hitPath.setAttribute('stroke-width', '14');
 
+        const isSignalWire = outPin.dataset.pinKind === 'signal';
+        const wireColor = isSignalWire ? '#10b981' : '#38bdf8';
+
         const basePath = document.createElementNS(SVG_NS, 'path');
         basePath.setAttribute('fill', 'none');
-        basePath.setAttribute('stroke', '#38bdf844');
+        basePath.setAttribute('stroke', `${wireColor}44`);
         basePath.setAttribute('stroke-width', '3');
 
         const animPath = document.createElementNS(SVG_NS, 'path');
         animPath.setAttribute('fill', 'none');
-        animPath.setAttribute('stroke', '#38bdf8');
+        animPath.setAttribute('stroke', wireColor);
         animPath.setAttribute('stroke-width', '2.5');
         animPath.classList.add('wire-path-flow');
 

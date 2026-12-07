@@ -6,13 +6,13 @@ export function generateNodeId(prefix = 'node') {
     return `${prefix}_${nodeIdCounter}`;
 }
 
-export function registerNode(id, nodeEl, getDataFn) {
+export function registerNode(id, nodeEl, handlersOrGetData) {
     nodeEl.dataset.nodeId = id;
-    nodeRegistry.set(id, {
-        id,
-        element: nodeEl,
-        getData: getDataFn
-    });
+    const entry = typeof handlersOrGetData === 'function'
+        ? { id, element: nodeEl, getData: handlersOrGetData }
+        : { id, element: nodeEl, ...(handlersOrGetData || {}) };
+
+    nodeRegistry.set(id, entry);
     return id;
 }
 
@@ -20,15 +20,31 @@ export function unregisterNode(id) {
     nodeRegistry.delete(id);
 }
 
-/**
- * Pass any node ID to retrieve its current state and data in JSON format.
- */
-export function getID(id) {
+export function getNodeEntry(id) {
     const entry = nodeRegistry.get(id);
     if (!entry || !entry.element.isConnected) {
         if (entry) nodeRegistry.delete(id);
         return null;
     }
+    return entry;
+}
+
+export function getNodePinValue(nodeId, pinName) {
+    const entry = getNodeEntry(nodeId);
+    if (!entry) return undefined;
+    if (typeof entry.getPinValue === 'function') {
+        return entry.getPinValue(pinName);
+    }
+    const pin = entry.element.querySelector(`.wire-pin[data-pin="out"][data-pin-name="${CSS.escape(pinName || '')}"]`);
+    return pin?.dataset.storedValue;
+}
+
+/**
+ * Pass any node ID to retrieve its current state and data in JSON format.
+ */
+export function getID(id) {
+    const entry = getNodeEntry(id);
+    if (!entry) return null;
 
     const connectedInputs = {};
     entry.element.querySelectorAll('.wire-pin[data-pin="in"]').forEach((pin, idx) => {

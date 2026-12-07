@@ -1,45 +1,166 @@
 import { getRegisteredSFuncs, subscribeSFuncs } from './sFuncRegistry.js';
 import { fetchVarSpaces, getCachedVarSpaces, subscribeVarSpaces } from './varSpaceRegistry.js';
 
+const RECENT_STORAGE_KEY = 'flowpp_recent_search_v1';
+const MAX_RECENT_ITEMS = 5;
+
 const LOCAL_SPACE_ITEM = {
+    __key: 'builtin:LocalSpace',
     __isLocalSpace: true,
     Name: 'LocalSpace',
     Kind: 'LocalSpace',
-    Type: 'Scope'
+    Type: 'Scope',
+    Description: 'Create a scoped local variable container addressable by name or pointer.'
 };
 
 const GLOBAL_SPACE_ITEM = {
+    __key: 'builtin:Global',
     __isGlobalSpace: true,
     Name: 'Global',
     Kind: 'GlobalSpace',
-    Type: 'Scope'
+    Type: 'Scope',
+    Description: 'Inspect and manage variables in the shared Global space across nodes.'
+};
+
+const FUNC_INIT_ITEM = {
+    __key: 'builtin:FunctionInit',
+    __isFuncInit: true,
+    Name: 'Function Init',
+    Kind: 'sFunc',
+    Type: 'Create',
+    Description: 'Write, compile, or update a custom C++ SmartFunction in-process via JIT.'
+};
+
+const START_NODE_ITEM = {
+    __key: 'builtin:Start',
+    __isStartNode: true,
+    Name: 'Start',
+    Kind: 'Flow',
+    Type: 'Multi-Thread',
+    Description: 'Entry node with per-CPU-core signal outputs to launch parallel & continuous cycles.'
+};
+
+const END_NODE_ITEM = {
+    __key: 'builtin:End',
+    __isEndNode: true,
+    Name: 'End',
+    Kind: 'Flow',
+    Type: 'Stop',
+    Description: 'Halts active cycles and all running threads when reached, then emits end signal.'
+};
+
+const WAIT_IDLE_ITEM = {
+    __key: 'builtin:WaitIdle',
+    __isWaitIdleNode: true,
+    Name: 'Wait Idle',
+    Kind: 'Flow',
+    Type: 'Sync',
+    Description: 'Waits until all active worker nodes have finished without blocking threads, then emits.'
+};
+
+const IF_ELSE_ITEM = {
+    __key: 'builtin:IfElse',
+    __isIfElseNode: true,
+    Name: 'If / Else',
+    Kind: 'Logic',
+    Type: 'Condition',
+    Description: 'Signal-triggered condition (==, !=, &&, ||, >, <, >=, <=); chain Else for else-if.'
+};
+
+const THREAD_NODE_ITEM = {
+    __key: 'builtin:ThreadFork',
+    __isThreadNode: true,
+    Name: 'Thread Fork',
+    Kind: 'Threading',
+    Type: 'Multi-Thread',
+    Description: 'Splits 1 incoming signal into multiple parallel thread lanes with same cycle ID.'
 };
 
 const SFUNC_ITEM = {
+    __key: 'builtin:sFunc',
     __isSFunc: true,
     Name: 'sFunc',
     Kind: 'Call Function',
-    Type: 'uintptr_t'
+    Type: 'Call',
+    Description: 'Execute a registered SmartFunction with Global/Local search, signal & return snapshot.'
 };
 
 const CREATE_VAR_ITEM = {
+    __key: 'builtin:CreateVar',
     __isVarNode: true,
     __varMode: 'create',
     Name: 'Create Var',
     Kind: 'Variable',
-    Type: 'Create'
+    Type: 'Create',
+    Description: 'Create a typed variable inside Global or LocalSpace with signal pass-through.'
 };
 
 const USE_VAR_ITEM = {
+    __key: 'builtin:UseVar',
     __isVarNode: true,
     __varMode: 'use',
     Name: 'Use Var',
     Kind: 'Variable',
-    Type: 'Use'
+    Type: 'Use',
+    Description: 'Update or read a variable mid-flow from inline text or a connected snapshot.'
 };
 
+const MAIN_ITEMS = [
+    START_NODE_ITEM,
+    END_NODE_ITEM,
+    WAIT_IDLE_ITEM,
+    THREAD_NODE_ITEM,
+    IF_ELSE_ITEM,
+    FUNC_INIT_ITEM,
+    SFUNC_ITEM,
+    CREATE_VAR_ITEM,
+    USE_VAR_ITEM,
+    LOCAL_SPACE_ITEM,
+    GLOBAL_SPACE_ITEM
+];
+
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function getItemKey(fn) {
+    if (fn.__key) return fn.__key;
+    if (fn.__isCustomSFunc) return `sfunc:${fn.Name}`;
+    return `ast:${fn.Name}:${fn.Type || 'void'}`;
+}
+
+function getItemDescription(fn) {
+    if (fn.Description) return fn.Description;
+    if (fn.__isCustomSFunc) {
+        const grp = fn.Group ? `Group: ${fn.Group} • ` : '';
+        return `${grp}Custom JIT SmartFunction (${fn.Import || 'no imports'})`;
+    }
+    const kind = fn.Kind || 'Function';
+    const ret = fn.Type || 'void';
+    const params = (fn.Parameter || []).map(p => `${p.Type} ${p.Name}`).join(', ');
+    return `C++ ${kind} (${params || 'void'}) → ${ret}`;
+}
+
 export class SearchPalette {
-    constructor({ overlayId, inputId, resultsId, onSelect, onLocalSpaceCreated, onSFuncCreated, onVarNodeCreated }) {
+    constructor({
+        overlayId,
+        inputId,
+        resultsId,
+        onSelect,
+        onLocalSpaceCreated,
+        onSFuncCreated,
+        onVarNodeCreated,
+        onFuncInitCreated,
+        onStartCreated,
+        onEndCreated,
+        onWaitIdleCreated,
+        onIfElseCreated,
+        onThreadCreated
+    }) {
         this.overlay = document.getElementById(overlayId);
         this.input = document.getElementById(inputId);
         this.resultsContainer = document.getElementById(resultsId);
@@ -49,17 +170,24 @@ export class SearchPalette {
         this.onLocalSpaceCreated = onLocalSpaceCreated;
         this.onSFuncCreated = onSFuncCreated;
         this.onVarNodeCreated = onVarNodeCreated;
+        this.onFuncInitCreated = onFuncInitCreated;
+        this.onStartCreated = onStartCreated;
+        this.onEndCreated = onEndCreated;
+        this.onWaitIdleCreated = onWaitIdleCreated;
+        this.onIfElseCreated = onIfElseCreated;
+        this.onThreadCreated = onThreadCreated;
 
         this.items = [];
         this.customSFuncs = getRegisteredSFuncs();
         this.varSpaces = getCachedVarSpaces();
         this.filtered = [];
+        this.recentKeys = this.loadRecentKeys();
         this.selectedIndex = 0;
         this.activeSection = 'main'; // 'main' | 'app'
 
         subscribeSFuncs((list) => {
             this.customSFuncs = list;
-            if (this.isOpen() && this.activeSection === 'app') {
+            if (this.isOpen()) {
                 this.render(this.input.value);
             }
         });
@@ -70,6 +198,38 @@ export class SearchPalette {
 
         this.initLocalSpaceModal();
         this.initEvents();
+    }
+
+    loadRecentKeys() {
+        try {
+            const raw = localStorage.getItem(RECENT_STORAGE_KEY);
+            const parsed = JSON.parse(raw || '[]');
+            return Array.isArray(parsed) ? parsed.slice(0, MAX_RECENT_ITEMS) : [];
+        } catch (_) {
+            return [];
+        }
+    }
+
+    saveRecentKey(fn) {
+        const key = getItemKey(fn);
+        if (!key) return;
+        this.recentKeys = [key, ...this.recentKeys.filter(k => k !== key)].slice(0, MAX_RECENT_ITEMS);
+        try {
+            localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(this.recentKeys));
+        } catch (_) {
+            // Ignore storage quota errors
+        }
+    }
+
+    clearRecentKeys() {
+        this.recentKeys = [];
+        try {
+            localStorage.removeItem(RECENT_STORAGE_KEY);
+        } catch (_) {
+            // Ignore
+        }
+        this.selectedIndex = 0;
+        this.render(this.input.value);
     }
 
     setItems(items) {
@@ -96,13 +256,22 @@ export class SearchPalette {
         if (this.activeSection === 'app') {
             return [...this.customSFuncs, ...this.items];
         }
-        return [
-            LOCAL_SPACE_ITEM,
-            GLOBAL_SPACE_ITEM,
-            CREATE_VAR_ITEM,
-            USE_VAR_ITEM,
-            SFUNC_ITEM
-        ];
+        return MAIN_ITEMS;
+    }
+
+    getAllSearchableItems() {
+        return [...MAIN_ITEMS, ...this.customSFuncs, ...this.items];
+    }
+
+    matchesQuery(fn, q) {
+        if (!q) return true;
+        return (
+            (fn.Name || '').toLowerCase().includes(q) ||
+            (fn.Kind || '').toLowerCase().includes(q) ||
+            (fn.Type || '').toLowerCase().includes(q) ||
+            (fn.Import || '').toLowerCase().includes(q) ||
+            getItemDescription(fn).toLowerCase().includes(q)
+        );
     }
 
     open() {
@@ -159,13 +328,9 @@ export class SearchPalette {
         this.spaceResponseBox = document.getElementById('lspaceResponseBox');
 
         this.spaceCloseBtn.addEventListener('click', () => this.closeLocalSpaceModal());
-
         this.spaceModalOverlay.addEventListener('mousedown', (e) => {
-            if (e.target === this.spaceModalOverlay) {
-                this.closeLocalSpaceModal();
-            }
+            if (e.target === this.spaceModalOverlay) this.closeLocalSpaceModal();
         });
-
         this.spaceNameInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
@@ -175,7 +340,6 @@ export class SearchPalette {
                 this.closeLocalSpaceModal();
             }
         });
-
         this.spaceAddBtn.addEventListener('click', () => this.submitLocalSpace());
     }
 
@@ -233,17 +397,75 @@ export class SearchPalette {
         }
     }
 
+    renderItemMarkup(fn, idx) {
+        const desc = escapeHtml(getItemDescription(fn));
+        if (fn.__isLocalSpace || fn.__isGlobalSpace) {
+            return `
+                <div class="search-item ${idx === this.selectedIndex ? 'selected' : ''}" data-index="${idx}">
+                    <div class="search-item-main">
+                        <div class="search-scope-title">${escapeHtml(fn.Type)} : ${escapeHtml(fn.Name)}</div>
+                        <div class="search-item-desc">${desc}</div>
+                    </div>
+                    <span class="search-gray-badge">${escapeHtml(fn.Kind)}</span>
+                </div>
+            `;
+        }
+
+        if (
+            fn.__isVarNode || fn.__isFuncInit || fn.__isStartNode ||
+            fn.__isEndNode || fn.__isWaitIdleNode || fn.__isIfElseNode || fn.__isThreadNode || fn.__isSFunc
+        ) {
+            return `
+                <div class="search-item ${idx === this.selectedIndex ? 'selected' : ''}" data-index="${idx}">
+                    <div class="search-item-main">
+                        <div class="search-fn-title">${escapeHtml(fn.Name)}</div>
+                        <div class="search-item-desc">${desc}</div>
+                    </div>
+                    <span class="search-kind-badge">${escapeHtml(fn.Type)}</span>
+                </div>
+            `;
+        }
+
+        if (fn.__isCustomSFunc) {
+            return `
+                <div class="search-item sfunc-search-item ${idx === this.selectedIndex ? 'selected' : ''}" data-index="${idx}">
+                    <div class="search-item-main">
+                        <div class="search-fn-title">${escapeHtml(fn.Type)} : ${escapeHtml(fn.Name)}</div>
+                        <div class="search-item-desc">${desc}</div>
+                    </div>
+                    <span class="search-kind-badge">sFunc</span>
+                </div>
+            `;
+        }
+
+        const kindLabel = fn.Kind || 'Function';
+        const retType = fn.Type || 'void';
+
+        return `
+            <div class="search-item ${idx === this.selectedIndex ? 'selected' : ''}" data-index="${idx}">
+                <div class="search-item-main">
+                    <div class="search-fn-title">${escapeHtml(retType)} : ${escapeHtml(fn.Name)}</div>
+                    <div class="search-item-desc">${desc}</div>
+                </div>
+                <span class="search-kind-badge">${escapeHtml(kindLabel)}</span>
+            </div>
+        `;
+    }
+
     render(query) {
         const q = query.trim().toLowerCase();
-        const sectionItems = this.getItemsForActiveSection();
+        const sectionItems = this.getItemsForActiveSection().filter(fn => this.matchesQuery(fn, q));
 
-        this.filtered = sectionItems.filter(fn => {
-            const nameMatch = (fn.Name || '').toLowerCase().includes(q);
-            const kindMatch = (fn.Kind || '').toLowerCase().includes(q);
-            const typeMatch = (fn.Type || '').toLowerCase().includes(q);
-            const importMatch = (fn.Import || '').toLowerCase().includes(q);
-            return nameMatch || kindMatch || typeMatch || importMatch;
+        const allByKey = new Map();
+        this.getAllSearchableItems().forEach(item => {
+            allByKey.set(getItemKey(item), item);
         });
+
+        const recentMatches = this.recentKeys
+            .map(key => allByKey.get(key))
+            .filter(item => item && this.matchesQuery(item, q));
+
+        this.filtered = [...recentMatches, ...sectionItems];
 
         if (this.selectedIndex >= this.filtered.length) {
             this.selectedIndex = 0;
@@ -257,68 +479,37 @@ export class SearchPalette {
             return;
         }
 
-        this.resultsContainer.innerHTML = this.filtered.map((fn, idx) => {
-            if (fn.__isLocalSpace || fn.__isGlobalSpace) {
-                return `
-                    <div class="search-item ${idx === this.selectedIndex ? 'selected' : ''}" data-index="${idx}">
-                        <div class="search-item-main">
-                            <div class="search-scope-title">${fn.Type} : ${fn.Name}</div>
-                        </div>
-                        <span class="search-gray-badge">${fn.Kind}</span>
-                    </div>
-                `;
-            }
+        const chunks = [];
+        let cursor = 0;
 
-            if (fn.__isVarNode) {
-                return `
-                    <div class="search-item ${idx === this.selectedIndex ? 'selected' : ''}" data-index="${idx}">
-                        <div class="search-item-main">
-                            <div class="search-fn-title">${fn.Name}</div>
-                        </div>
-                        <span class="search-kind-badge">${fn.Type}</span>
-                    </div>
-                `;
-            }
-
-            if (fn.__isCustomSFunc) {
-                return `
-                    <div class="search-item sfunc-search-item ${idx === this.selectedIndex ? 'selected' : ''}" data-index="${idx}">
-                        <div class="search-item-main">
-                            <div class="search-fn-title">${fn.Type} : ${fn.Name}</div>
-                            <div class="search-fn-params">(${fn.Import || ''})</div>
-                        </div>
-                        <span class="search-kind-badge">sFunc</span>
-                    </div>
-                `;
-            }
-
-            if (fn.__isSFunc) {
-                return `
-                    <div class="search-item sfunc-search-item ${idx === this.selectedIndex ? 'selected' : ''}" data-index="${idx}">
-                        <div class="search-item-main">
-                            <div class="search-fn-title">sFunc</div>
-                        </div>
-                        <span class="search-kind-badge">Call</span>
-                    </div>
-                `;
-            }
-
-            const paramsList = (fn.Parameter || [])
-                .map(p => `${p.Type} ${p.Name}`)
-                .join(', ');
-            const kindLabel = fn.Kind || 'Function';
-            const retType = fn.Type || 'void';
-
-            return `
-                <div class="search-item ${idx === this.selectedIndex ? 'selected' : ''}" data-index="${idx}">
-                    <div class="search-item-main">
-                        <div class="search-fn-title">${retType} : ${fn.Name}</div>
-                        <div class="search-fn-params">(${paramsList})</div>
-                    </div>
-                    <span class="search-kind-badge">${kindLabel}</span>
+        if (recentMatches.length > 0) {
+            chunks.push(`
+                <div class="search-group-header">
+                    <span>Recent</span>
+                    <button type="button" class="search-recent-clear" id="clearRecentBtn" title="Clear recent items">Clear</button>
                 </div>
-            `;
-        }).join('');
+            `);
+            recentMatches.forEach(item => {
+                chunks.push(this.renderItemMarkup(item, cursor++));
+            });
+            chunks.push(`
+                <div class="search-group-header">
+                    <span>${this.activeSection === 'app' ? 'App Function' : 'Nodes'}</span>
+                </div>
+            `);
+        }
+
+        sectionItems.forEach(item => {
+            chunks.push(this.renderItemMarkup(item, cursor++));
+        });
+
+        this.resultsContainer.innerHTML = chunks.join('');
+
+        this.resultsContainer.querySelector('#clearRecentBtn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.clearRecentKeys();
+            this.input.focus();
+        });
 
         this.resultsContainer.querySelectorAll('.search-item').forEach(el => {
             el.addEventListener('click', () => {
@@ -333,6 +524,7 @@ export class SearchPalette {
 
     confirmSelection(fnMeta) {
         if (!fnMeta) return;
+        this.saveRecentKey(fnMeta);
 
         if (fnMeta.__isLocalSpace) {
             this.openLocalSpaceModal('Local1');
@@ -353,19 +545,51 @@ export class SearchPalette {
             return;
         }
 
+        if (fnMeta.__isFuncInit) {
+            this.close();
+            if (this.onFuncInitCreated) this.onFuncInitCreated();
+            return;
+        }
+
+        if (fnMeta.__isStartNode) {
+            this.close();
+            if (this.onStartCreated) this.onStartCreated();
+            return;
+        }
+
+        if (fnMeta.__isEndNode) {
+            this.close();
+            if (this.onEndCreated) this.onEndCreated();
+            return;
+        }
+
+        if (fnMeta.__isWaitIdleNode) {
+            this.close();
+            if (this.onWaitIdleCreated) this.onWaitIdleCreated();
+            return;
+        }
+
+        if (fnMeta.__isIfElseNode) {
+            this.close();
+            if (this.onIfElseCreated) this.onIfElseCreated();
+            return;
+        }
+
+        if (fnMeta.__isThreadNode) {
+            this.close();
+            if (this.onThreadCreated) this.onThreadCreated();
+            return;
+        }
+
         if (fnMeta.__isVarNode) {
             this.close();
-            if (this.onVarNodeCreated) {
-                this.onVarNodeCreated({ mode: fnMeta.__varMode });
-            }
+            if (this.onVarNodeCreated) this.onVarNodeCreated({ mode: fnMeta.__varMode });
             return;
         }
 
         if (fnMeta.__isSFunc || fnMeta.__isCustomSFunc) {
             this.close();
-            if (this.onSFuncCreated) {
-                this.onSFuncCreated(fnMeta);
-            }
+            if (this.onSFuncCreated) this.onSFuncCreated(fnMeta);
             return;
         }
 
@@ -390,7 +614,6 @@ export class SearchPalette {
             if (e.target === this.overlay) this.close();
         });
 
-        // Prevent arrow keys from moving text cursor in #searchInput; use them for section & list navigation
         window.addEventListener('keydown', (e) => {
             const activeTag = document.activeElement?.tagName?.toLowerCase();
             const isTyping = activeTag === 'input' || activeTag === 'textarea';

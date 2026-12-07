@@ -1,11 +1,17 @@
 import { loadASTData } from './astLoader.js';
 import { GraphCanvas } from './canvas.js';
+import { bindFlowCanvas } from './flowEngine.js';
 import {
     buildInitializerNode,
     buildFunctionCallNode,
     buildLocalSpaceNode,
     buildSFuncNode,
-    buildVariableNode
+    buildVariableNode,
+    buildStartNode,
+    buildEndNode,
+    buildIfElseNode,
+    buildThreadNode,
+    buildWaitIdleNode
 } from './nodes.js';
 import { SearchPalette } from './search.js';
 import { syncSFuncsFromBackend } from './sFuncRegistry.js';
@@ -21,10 +27,11 @@ function populateStarterBlueprint(canvas) {
     if (fnNameInp) fnNameInp.value = 'add';
     if (rTypeInp) rTypeInp.value = 'int';
     if (codeArea) codeArea.value = 'int i = 2;';
+    fnNodeObj.syncEditor?.();
     canvas.addNode(fnEl, 45, 75);
 
-    const sfuncObj = buildSFuncNode({ fName: 'add' });
-    canvas.addNode(sfuncObj.element, 735, 95);
+    const sfuncObj = buildSFuncNode({ fName: 'add', scopeName: 'Global' });
+    canvas.addNode(sfuncObj.element, 470, 95);
 }
 
 function initCustomTitlebar() {
@@ -74,32 +81,30 @@ async function init() {
     const canvas = new GraphCanvas('viewport', 'worldCanvas', (zoom) => {
         if (zoomLabel) zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
     });
+    bindFlowCanvas(canvas);
+
+    const spawnAtCursor = (el) => {
+        const { x, y } = canvas.getSpawnCoordsFromCursor();
+        canvas.addNode(el, x, y);
+    };
 
     const search = new SearchPalette({
         overlayId: 'searchOverlay',
         inputId: 'searchInput',
         resultsId: 'searchResults',
-        onSelect: (fnMeta) => {
-            const { x, y } = canvas.getSpawnCoordsFromCursor();
-            const nodeEl = buildFunctionCallNode(fnMeta);
-            canvas.addNode(nodeEl, x, y);
-        },
-        onLocalSpaceCreated: (payload) => {
-            const { x, y } = canvas.getSpawnCoordsFromCursor();
-            const nodeEl = buildLocalSpaceNode(payload);
-            canvas.addNode(nodeEl, x, y);
-        },
+        onSelect: (fnMeta) => spawnAtCursor(buildFunctionCallNode(fnMeta)),
+        onLocalSpaceCreated: (payload) => spawnAtCursor(buildLocalSpaceNode(payload)),
         onSFuncCreated: (fnMeta) => {
-            const { x, y } = canvas.getSpawnCoordsFromCursor();
             const fName = fnMeta?.__isCustomSFunc ? fnMeta.Name : '';
-            const { element } = buildSFuncNode({ fName });
-            canvas.addNode(element, x, y);
+            spawnAtCursor(buildSFuncNode({ fName, scopeName: 'Global' }).element);
         },
-        onVarNodeCreated: (opts) => {
-            const { x, y } = canvas.getSpawnCoordsFromCursor();
-            const { element } = buildVariableNode(opts);
-            canvas.addNode(element, x, y);
-        }
+        onVarNodeCreated: (opts) => spawnAtCursor(buildVariableNode(opts).element),
+        onFuncInitCreated: () => spawnAtCursor(buildInitializerNode().element),
+        onStartCreated: () => spawnAtCursor(buildStartNode().element),
+        onEndCreated: () => spawnAtCursor(buildEndNode().element),
+        onWaitIdleCreated: () => spawnAtCursor(buildWaitIdleNode().element),
+        onIfElseCreated: () => spawnAtCursor(buildIfElseNode().element),
+        onThreadCreated: () => spawnAtCursor(buildThreadNode().element)
     });
 
     const [astFunctions] = await Promise.all([
@@ -113,13 +118,6 @@ async function init() {
     document.getElementById('zoomInBtn')?.addEventListener('click', () => canvas.zoomBy(1.18));
     document.getElementById('zoomOutBtn')?.addEventListener('click', () => canvas.zoomBy(1 / 1.18));
     zoomLabel?.addEventListener('click', () => canvas.resetZoom());
-
-    document.getElementById('addNodeBtn')?.addEventListener('click', () => {
-        const { element, index } = buildInitializerNode();
-        const offset = (index % 6) * 32;
-        const pos = canvas.clientToWorld(60 + offset, 95 + offset);
-        canvas.addNode(element, pos.x, pos.y);
-    });
 
     populateStarterBlueprint(canvas);
 }
