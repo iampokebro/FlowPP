@@ -16,10 +16,8 @@ It pairs a native **C++ / Chromium Embedded Framework (CEF)** backend (`Flow++.e
 - **On-Demand Header AST Loading (`libclang`)**: Index C/C++ headers (e.g., `cmath`) into `Base.json` and lazily JIT-compile library functions only when executed.
 
 ### Visual Graph Execution, Multi-Threading & Debugging
-- **3-Phase Start Pipeline**:
-  1. **Reverse Graph Validation**: Walks backward from `End` to `Start` over signal wires to verify a valid execution path.
-  2. **Non-Signal Declaration Pass**: Automatically declares/compiles `Include`, `Create Var`, `Code Node`, and `Function` initializers into backend managers.
-  3. **Start Execution**: Drives multi-core `Start` lanes and `Thread Fork` branches through `Wait Idle` barriers to `End`.
+  1. **Non-Signal Declaration Pass**: Automatically declares/compiles `Include`, `Create Var`, `Code Node`, and `Function` initializers into backend managers.
+  2. **Start Execution**: Drives multi-core `Start` lanes and `Thread Fork` branches through `Wait Idle` barriers to `End`.
 - **Multi-Thread Error Checkpointing & Forward Resume**: Halts execution on any node error, checkpoints every active thread's last working wire, and resumes from those exact edges via **Forward** without re-executing earlier nodes.
 - **Variable & Scope Safety**: Enforces numeric `ScopeId` visibility boundaries, explicit space priority resolution lists, variable read-only locking, strict `Create Var` / `Use Var` / `Delete Var` separation, and signal-only wire validation.
 
