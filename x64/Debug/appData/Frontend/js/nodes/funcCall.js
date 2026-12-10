@@ -4,9 +4,11 @@ import {
     emitSignal,
     endWork,
     getRunEpoch,
+    isBackendErrorText,
     isCycleStopped,
     nextCycleId,
-    readInputPinValue
+    readInputPinValue,
+    reportNodeError
 } from '../flowEngine.js';
 import { logToConsole } from '../consoleDock.js';
 
@@ -146,7 +148,7 @@ export function buildFunctionCallNode(fnMeta) {
             if (signal && isCycleStopped(cycleId, runEpoch)) return false;
 
             timingEl.textContent = `⏱ C#${cycleId} • ${elapsed} ms`;
-            const isExecErr = !res.ok || text.startsWith('JIT Builtin Compile Error:') || text.startsWith('Function not found:') || text.startsWith('Custom function not found:');
+            const isExecErr = !res.ok || isBackendErrorText(text);
             if (!isExecErr) {
                 fnMeta.Loaded = true;
                 returnSnapshot = text;
@@ -170,12 +172,16 @@ export function buildFunctionCallNode(fnMeta) {
             responseBox.style.color = '#f87171';
             responseBox.textContent = text || 'Failed';
             logToConsole(`${fnName}: ${text || 'Failed'}`, true);
+            endWork(workToken);
+            reportNodeError(nodeId, text || `${fnName} failed`, signal);
             return false;
         } catch (err) {
             timingEl.textContent = `⏱ Failed in ${(performance.now() - t0).toFixed(2)} ms`;
             responseBox.style.color = '#f87171';
             responseBox.textContent = `Error: ${err.message}`;
             logToConsole(`${fnName} Error: ${err.message}`, true);
+            endWork(workToken);
+            reportNodeError(nodeId, err.message, signal);
             return false;
         } finally {
             endWork(workToken);
@@ -188,7 +194,11 @@ export function buildFunctionCallNode(fnMeta) {
         getData: () => ({
             nodeType: 'funcCall',
             fName: fnName,
+            space: spaceName,
+            codeNode: fnMeta.CodeNode || '',
             returnType,
+            args: Array.from(nodeEl.querySelectorAll('.inp-param')).map(i => i.value),
+            params: params.map(p => ({ Type: p.Type || 'auto', Name: p.Name || '' })),
             returnValue: returnSnapshot
         }),
         getPinValue: (pinName) => (pinName === 'return_out' ? returnSnapshot : undefined),

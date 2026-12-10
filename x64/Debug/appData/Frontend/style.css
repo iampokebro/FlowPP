@@ -5,9 +5,11 @@
     --node-bg: rgba(22, 25, 32, 0.9);
     --node-border: rgba(255, 255, 255, 0.1);
     --node-shadow: 0 8px 22px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.05);
-    --init-grad: linear-gradient(135deg, rgba(29, 78, 216, 0.45) 0%, rgba(15, 23, 42, 0.8) 100%);
-    --exec-grad: linear-gradient(135deg, rgba(5, 150, 105, 0.45) 0%, rgba(15, 23, 42, 0.8) 100%);
-    --lspace-grad: linear-gradient(135deg, rgba(107, 114, 128, 0.65) 0%, rgba(55, 65, 81, 0.85) 100%);
+    --init-grad: linear-gradient(135deg, rgba(29, 78, 216, 0.45) 0%, rgba(15, 23, 42, 0.85) 100%);
+    --exec-grad: linear-gradient(135deg, rgba(5, 150, 105, 0.45) 0%, rgba(15, 23, 42, 0.85) 100%);
+    --call-grad: linear-gradient(135deg, rgba(14, 116, 144, 0.48) 0%, rgba(15, 23, 42, 0.85) 100%);
+    --inc-grad: linear-gradient(135deg, rgba(217, 119, 6, 0.42) 0%, rgba(15, 23, 42, 0.85) 100%);
+    --lspace-grad: linear-gradient(135deg, rgba(100, 116, 139, 0.45) 0%, rgba(15, 23, 42, 0.85) 100%);
     --accent-blue: #3b82f6;
     --accent-green: #10b981;
     --accent-green-glow: rgba(16, 185, 129, 0.18);
@@ -330,10 +332,11 @@ kbd {
 }
 
 .bp-header {
-    padding: 11px 14px;
+    padding: 10px 13px;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 8px;
     cursor: move;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 12px 12px 0 0;
@@ -492,12 +495,16 @@ kbd {
 
 .bp-node.init-node .bp-header { background: var(--init-grad); }
 .bp-node.exec-node .bp-header { background: var(--exec-grad); }
-.bp-node.var-node { width: 265px; }
-.bp-node.var-node .bp-header { padding: 8px 11px; background: linear-gradient(135deg, rgba(124, 58, 237, 0.45) 0%, rgba(15, 23, 42, 0.85) 100%); }
+.bp-node.call-node .bp-header { background: var(--call-grad); }
+.bp-node.include-node .bp-header { background: var(--inc-grad); }
+.bp-node.code-module-node .bp-header { background: linear-gradient(135deg, rgba(168, 85, 247, 0.42) 0%, rgba(15, 23, 42, 0.85) 100%); }
+.bp-node.line-inst-node .bp-header { background: linear-gradient(135deg, rgba(6, 182, 212, 0.44) 0%, rgba(15, 23, 42, 0.85) 100%); }
+.bp-node.var-node { width: 275px; }
+.bp-node.var-node .bp-header { background: linear-gradient(135deg, rgba(124, 58, 237, 0.45) 0%, rgba(15, 23, 42, 0.85) 100%); }
 .bp-node.lspace-node {
     width: 300px;
-    background: rgba(55, 65, 81, 0.78);
-    border-color: rgba(156, 163, 175, 0.35);
+    background: var(--node-bg);
+    border-color: var(--node-border);
 }
 .bp-node.lspace-node .bp-header { background: var(--lspace-grad); }
 
@@ -703,6 +710,16 @@ select.lspace-input {
 .var-row-2col { grid-template-columns: auto 1fr; }
 .var-row-action { grid-template-columns: 1fr auto; }
 .var-row-action .btn-var-exec { width: auto; padding: 7px 12px; }
+.var-delete-action { display: flex; }
+.var-delete-action .btn-var-delete {
+    width: 100%;
+    padding: 7px 12px;
+    --btn-bg: #dc2626;
+    --btn-hover: #b91c1c;
+}
+.bp-node.var-delete-node .bp-header {
+    background: linear-gradient(135deg, rgba(220, 38, 38, 0.38) 0%, rgba(15, 23, 42, 0.85) 100%);
+}
 .var-node input[type="text"], .var-node select.lspace-input { padding: 6px 8px; font-size: 12px; }
 .var-status-bar {
     display: flex;
@@ -802,7 +819,7 @@ select.lspace-input {
 
 .search-tabs-bar {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(4, 1fr);
     gap: 6px;
     padding: 7px 10px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -1354,3 +1371,110 @@ select.lspace-input {
     opacity: 0.72;
 }
 .lspace-var-lock:hover, .lspace-var-lock.is-locked { opacity: 1; }
+
+.mode-ribbon-pill {
+    margin-left: 6px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-family: Consolas, monospace;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    cursor: pointer;
+    border: 1px solid transparent;
+}
+.mode-ribbon-pill.is-debug {
+    background: rgba(245, 158, 11, 0.16);
+    color: #fbbf24;
+    border-color: rgba(245, 158, 11, 0.4);
+}
+.mode-ribbon-pill.is-release {
+    background: rgba(16, 185, 129, 0.16);
+    color: #34d399;
+    border-color: rgba(16, 185, 129, 0.4);
+}
+.mode-ribbon-pill:hover { filter: brightness(1.15); }
+
+/* Centered Run Control Dock just below top ribbon */
+.run-dock {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 950;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 7px;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(8px);
+}
+.run-dock-btn {
+    width: 30px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(30, 41, 59, 0.72);
+    color: #cbd5e1;
+    cursor: pointer;
+    transition: background 0.14s, color 0.14s, transform 0.1s, border-color 0.14s;
+}
+.run-dock-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    background: rgba(51, 65, 85, 0.9);
+}
+.run-dock-btn:active:not(:disabled) {
+    transform: translateY(0);
+}
+.run-dock-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+.run-dock-btn--start {
+    color: #4ade80;
+    border-color: rgba(74, 222, 128, 0.32);
+}
+.run-dock-btn--start:hover:not(:disabled) {
+    background: rgba(22, 163, 74, 0.25);
+    border-color: rgba(74, 222, 128, 0.65);
+}
+.run-dock-btn--forward {
+    color: #38bdf8;
+    border-color: rgba(56, 189, 248, 0.3);
+}
+.run-dock-btn--forward.has-checkpoint {
+    background: rgba(14, 165, 233, 0.24);
+    border-color: rgba(56, 189, 248, 0.8);
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+}
+.run-dock-btn--forward:hover:not(:disabled) {
+    background: rgba(14, 165, 233, 0.32);
+}
+.run-dock-btn--compile {
+    color: #fbbf24;
+    border-color: rgba(251, 191, 36, 0.3);
+}
+.run-dock-btn--compile:hover:not(:disabled) {
+    background: rgba(245, 158, 11, 0.22);
+    border-color: rgba(251, 191, 36, 0.65);
+}
+
+.bp-node--error {
+    border-color: #ef4444 !important;
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.45), 0 12px 30px rgba(0, 0, 0, 0.55) !important;
+}
+.bp-node--checkpoint {
+    border-color: #38bdf8 !important;
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.4), 0 12px 30px rgba(0, 0, 0, 0.55) !important;
+}
+.wire-path-checkpoint {
+    stroke: #f59e0b !important;
+    stroke-width: 3.5 !important;
+    stroke-dasharray: 8 5 !important;
+}

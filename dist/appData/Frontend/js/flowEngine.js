@@ -1,15 +1,21 @@
 import { getNodeEntry, getNodePinValue } from './getID.js';
+import { logToConsole } from './consoleDock.js';
 
 let canvasRef = null;
 let cycleCounter = 0;
 let threadCounter = 0;
 let runEpoch = 0;
+let edgeSeq = 0;
+let workSeq = 0;
 
 const stoppedCycles = new Set();
 const activeWorkTokens = new Map(); // tokenId -> { nodeId, cycleId, startedAt }
+const activeEdges = new Map(); // edgeId -> { edgeId, runEpoch, sourceNodeId, sourcePinName, targetNodeId, targetPinName, wire, signal }
 const activityListeners = new Set();
 const haltListeners = new Set();
-let workSeq = 0;
+const pauseListeners = new Set();
+
+let pausedState = null; // { cycleId, failedNodeId, errorMessage, frontiers: [...] }
 
 export function bindFlowCanvas(canvas) {
     canvasRef = canvas;
@@ -19,9 +25,52 @@ export function getRunEpoch() {
     return runEpoch;
 }
 
-export function beginNewProgramRun() {
+function notifyPauseListeners() {
+    const snap = getPausedState();
+    pauseListeners.forEach(fn => {
+        try { fn(snap); } catch (_) { /* keep listeners isolated */ }
+    });
+}
+
+export function getPausedState() {
+    if (!pausedState) return null;
+    return {
+        ...pausedState,
+        frontiers: pausedState.frontiers.map(f => ({ ...f }))
+    };
+}
+
+export function subscribePauseState(fn) {
+    pauseListeners.add(fn);
+    try { fn(getPausedState()); } catch (_) {}
+    return () => pauseListeners.delete(fn);
+}
+
+export function clearExecutionHighlights() {
+    if (!canvasRef?.worldCanvas) return;
+    canvasRef.worldCanvas.querySelectorAll('.bp-node--error, .bp-node--checkpoint').forEach(el => {
+        el.classList.remove('bp-node--error', 'bp-node--checkpoint');
+    });
+    canvasRef.svg?.querySelectorAll('.wire-path-checkpoint').forEach(el => {
+        el.classList.remove('wire-path-checkpoint');
+    });
+}
+
+export function clearPausedState() {
+    pausedState = null;
+    clearExecutionHighlights();
+    notifyPauseListeners();
+}
+
+export function beginNewProgramRun({ keepPausedState = false } = {}) {
     runEpoch++;
     stoppedCycles.clear();
+    activeEdges.clear();
+    if (!keepPausedState) {
+        pausedState = null;
+        clearExecutionHighlights();
+        notifyPauseListeners();
+    }
     return runEpoch;
 }
 
@@ -125,15 +174,119 @@ export function isCycleStopped(cycleId, expectedEpoch = null) {
 }
 
 /**
- * Immediately halt the active program run and all threads when any branch hits End.
+ * Immediately halt the active program run and all threads when any branch hits End or error.
  */
 export function haltProgram(cycleId = null, reason = 'End reached') {
     if (cycleId != null) stopCycle(cycleId);
     runEpoch++;
+    activeEdges.clear();
     haltListeners.forEach(fn => {
         try { fn({ cycleId, reason, runEpoch }); } catch (_) { /* isolate */ }
     });
     notifyActivity();
+}
+
+export function isBackendErrorText(text) {
+    const s = String(text ?? '').trim();
+    if (!s) return false;
+    const prefixes = [
+        'Compile Error:',
+        'JIT Builtin Compile Error:',
+        'Function not found:',
+        'Custom function not found:',
+        'SmartFunction not found:',
+        'Missing FName',
+        'Invalid LAdress',
+        'Invalid LocalAddress',
+        'Stale or Invalid LAdress',
+        'Runtime Trap (',
+        'C++ Error:',
+        'Variable Not Found:',
+        'Locked: $',
+        'No Space Exisit ',
+        '[Flow Safety]'
+    ];
+    return prefixes.some(p => s.startsWith(p));
+}
+
+function collectLeafFrontiersForEpoch(targetEpoch) {
+    const epochEdges = Array.from(activeEdges.values()).filter(e => e.runEpoch === targetEpoch);
+    if (epochEdges.length === 0) return [];
+
+    // Exclude parent passthrough edges whose target node already emitted downstream active edges
+    const activeSources = new Set(epochEdges.map(e => e.sourceNodeId));
+    const leafEdges = epochEdges.filter(e => !activeSources.has(e.targetNodeId));
+    const chosen = leafEdges.length > 0 ? leafEdges : epochEdges;
+
+    const dedup = new Map();
+    for (const e of chosen) {
+        const key = `${e.sourceNodeId}.${e.sourcePinName}->${e.targetNodeId}.${e.targetPinName}`;
+        if (!dedup.has(key)) {
+            dedup.set(key, {
+                sourceNodeId: e.sourceNodeId,
+                sourcePinName: e.sourcePinName,
+                targetNodeId: e.targetNodeId,
+                targetPinName: e.targetPinName,
+                signal: { ...e.signal }
+            });
+        }
+    }
+    return Array.from(dedup.values());
+}
+
+/**
+ * Halts entire execution on node error and checkpoints every currently active thread wire
+ * so Forward can resume from the last working node(s) without re-executing finished nodes.
+ */
+export function reportNodeError(failedNodeId, errorMessage, signal = null) {
+    if (!signal || signal.runEpoch == null) return false;
+    if (signal.runEpoch !== runEpoch) return false; // Already halted for this run
+
+    const failedEpoch = signal.runEpoch;
+    const cycleId = signal.cycleId ?? null;
+    let frontiers = collectLeafFrontiersForEpoch(failedEpoch);
+
+    // Ensure the failing incoming wire is included even if activeEdges was somehow empty
+    if (frontiers.length === 0 && signal.sourceNodeId && failedNodeId) {
+        frontiers = [{
+            sourceNodeId: signal.sourceNodeId,
+            sourcePinName: signal.sourcePinName || 'exec_out',
+            targetNodeId: failedNodeId,
+            targetPinName: signal.targetPinName || 'exec_in',
+            signal: { ...signal }
+        }];
+    }
+
+    haltProgram(cycleId, `Error at ${failedNodeId}`);
+
+    pausedState = {
+        cycleId,
+        failedNodeId,
+        errorMessage: String(errorMessage || 'Node execution failed'),
+        frontiers
+    };
+
+    clearExecutionHighlights();
+    const failedEntry = getNodeEntry(failedNodeId);
+    failedEntry?.element?.classList.add('bp-node--error');
+
+    for (const f of frontiers) {
+        const srcEntry = getNodeEntry(f.sourceNodeId);
+        srcEntry?.element?.classList.add('bp-node--checkpoint');
+        if (canvasRef) {
+            const wire = canvasRef.getWiresFromPin(f.sourceNodeId, f.sourcePinName)
+                .find(w => w.inPin?.closest('.bp-node')?.dataset.nodeId === f.targetNodeId &&
+                    (w.inPin.dataset.pinName || 'exec_in') === f.targetPinName);
+            if (wire?.animPath) wire.animPath.classList.add('wire-path-checkpoint');
+        }
+    }
+
+    logToConsole(
+        `Execution stopped on error at [${failedNodeId}]: ${pausedState.errorMessage} — checkpointed ${frontiers.length} active thread wire(s) for Forward.`,
+        true
+    );
+    notifyPauseListeners();
+    return true;
 }
 
 export function readInputPinValue(inPin, fallbackValue = '') {
@@ -153,6 +306,61 @@ function pulseWire(wire) {
     }, 220);
 }
 
+async function dispatchEdgeSignal(edgeMeta) {
+    const {
+        runEpoch: signalEpoch,
+        sourceNodeId,
+        sourcePinName,
+        targetNodeId,
+        targetPinName,
+        wire,
+        signal
+    } = edgeMeta;
+
+    if (!signal.postEnd && isCycleStopped(signal.cycleId, signalEpoch)) return null;
+
+    const targetEntry = getNodeEntry(targetNodeId);
+    if (!targetEntry || typeof targetEntry.onSignal !== 'function') return null;
+
+    // Enforce strict Signal-out -> Signal-in matching before executing target node
+    const targetPinEl = targetEntry.element?.querySelector(`.wire-pin[data-pin="in"][data-pin-name="${CSS.escape(targetPinName)}"]`);
+    if (targetPinEl?.dataset.pinKind === 'signal') {
+        const srcKind = signal.sourcePinKind || wire?.outPin?.dataset.pinKind || targetPinEl.dataset.connectedFromKind;
+        if (srcKind !== 'signal') {
+            reportNodeError(
+                targetNodeId,
+                `Blocked: Input signal pin "${targetPinName}" is connected to a non-signal (${srcKind || 'data'}) output pin.`,
+                signal
+            );
+            return false;
+        }
+    }
+
+    if (wire) pulseWire(wire);
+
+    const edgeId = ++edgeSeq;
+    activeEdges.set(edgeId, {
+        edgeId,
+        runEpoch: signalEpoch,
+        sourceNodeId,
+        sourcePinName,
+        targetNodeId,
+        targetPinName,
+        wire,
+        signal
+    });
+
+    try {
+        const result = await targetEntry.onSignal(targetPinName, signal);
+        return result;
+    } catch (err) {
+        reportNodeError(targetNodeId, err?.message || 'Execution error', signal);
+        return false;
+    } finally {
+        activeEdges.delete(edgeId);
+    }
+}
+
 /**
  * Emit a flow execution signal from an output pin to all wired target input pins concurrently.
  * Parallel branches run independently without locking one another.
@@ -169,17 +377,12 @@ export async function emitSignal(sourceNodeId, outPinName, signal = {}) {
     const wires = canvasRef.getWiresFromPin(sourceNodeId, outPinName);
     if (wires.length === 0) return [];
 
-    const tasks = wires.map(async (wire, branchIdx) => {
+    const tasks = wires.map((wire, branchIdx) => {
         if (!signal.postEnd && isCycleStopped(cycleId, signalEpoch)) return null;
-        pulseWire(wire);
-
         const targetNodeEl = wire.inPin.closest('.bp-node');
         const targetNodeId = targetNodeEl?.dataset.nodeId;
         const targetPinName = wire.inPin.dataset.pinName || 'exec_in';
         if (!targetNodeId) return null;
-
-        const targetEntry = getNodeEntry(targetNodeId);
-        if (!targetEntry || typeof targetEntry.onSignal !== 'function') return null;
 
         const branchSignal = {
             ...signal,
@@ -188,11 +391,211 @@ export async function emitSignal(sourceNodeId, outPinName, signal = {}) {
             threadId: signal.threadId ?? `T${branchIdx}`,
             sourceNodeId,
             sourcePinName: outPinName,
+            sourcePinKind: wire.outPin?.dataset.pinKind || 'signal',
             targetPinName
         };
 
-        return targetEntry.onSignal(targetPinName, branchSignal);
+        return dispatchEdgeSignal({
+            runEpoch: signalEpoch,
+            sourceNodeId,
+            sourcePinName: outPinName,
+            targetNodeId,
+            targetPinName,
+            wire,
+            signal: branchSignal
+        });
     });
 
     return Promise.all(tasks);
+}
+
+/**
+ * Forward button action: resumes all saved thread wires from their last checkpointed position
+ * without re-executing nodes that already completed before the error.
+ */
+export async function resumeFromCheckpoint() {
+    if (!canvasRef || !pausedState || pausedState.frontiers.length === 0) {
+        logToConsole('Forward: No stopped thread checkpoints to resume.');
+        return { ok: false, message: 'No stopped thread checkpoints to resume.' };
+    }
+
+    const frontiers = pausedState.frontiers.map(f => ({ ...f, signal: { ...f.signal } }));
+    const resumeCycleId = pausedState.cycleId ?? nextCycleId();
+    const resumeEpoch = beginNewProgramRun();
+
+    logToConsole(`Forward: Resuming ${frontiers.length} checkpointed thread wire(s) at Cycle #${resumeCycleId}...`);
+
+    const tasks = frontiers.map(f => {
+        const wire = canvasRef.getWiresFromPin(f.sourceNodeId, f.sourcePinName)
+            .find(w => w.inPin?.closest('.bp-node')?.dataset.nodeId === f.targetNodeId &&
+                (w.inPin.dataset.pinName || 'exec_in') === f.targetPinName) || null;
+
+        const resumedSignal = {
+            ...f.signal,
+            runEpoch: resumeEpoch,
+            cycleId: resumeCycleId,
+            sourceNodeId: f.sourceNodeId,
+            sourcePinName: f.sourcePinName,
+            targetPinName: f.targetPinName,
+            resumed: true
+        };
+
+        return dispatchEdgeSignal({
+            runEpoch: resumeEpoch,
+            sourceNodeId: f.sourceNodeId,
+            sourcePinName: f.sourcePinName,
+            targetNodeId: f.targetNodeId,
+            targetPinName: f.targetPinName,
+            wire,
+            signal: resumedSignal
+        });
+    });
+
+    await Promise.all(tasks);
+    return { ok: true, resumedCount: frontiers.length, cycleId: resumeCycleId };
+}
+
+/**
+ * Phase 1: Reverse BFS from every End node to Start node(s) over active signal wires.
+ */
+function validateReverseEndToStart(canvas) {
+    const nodeEls = Array.from(canvas.worldCanvas.querySelectorAll('.bp-node'));
+    const startIds = new Set();
+    const endIds = [];
+
+    for (const el of nodeEls) {
+        const nid = el.dataset.nodeId;
+        const entry = nid ? getNodeEntry(nid) : null;
+        const data = typeof entry?.getData === 'function' ? entry.getData() : null;
+        if (data?.nodeType === 'start') startIds.add(nid);
+        else if (data?.nodeType === 'end') endIds.push(nid);
+    }
+
+    if (startIds.size === 0) {
+        return { ok: false, error: 'Phase 1 failed: No Start node found in workspace.' };
+    }
+    if (endIds.length === 0) {
+        return { ok: false, error: 'Phase 1 failed: No End node found in workspace.' };
+    }
+
+    const revAdj = new Map();
+    for (const w of canvas.wires) {
+        if (!w.outPin?.isConnected || !w.inPin?.isConnected) continue;
+        const isSig = w.outPin.dataset.pinKind === 'signal' || w.inPin.dataset.pinKind === 'signal';
+        if (!isSig) continue;
+        const srcId = w.outPin.closest('.bp-node')?.dataset.nodeId;
+        const dstId = w.inPin.closest('.bp-node')?.dataset.nodeId;
+        if (!srcId || !dstId) continue;
+        if (!revAdj.has(dstId)) revAdj.set(dstId, []);
+        revAdj.get(dstId).push(srcId);
+    }
+
+    const visited = new Set(endIds);
+    const queue = [...endIds];
+    const validStartIds = new Set();
+
+    while (queue.length > 0) {
+        const cur = queue.shift();
+        if (startIds.has(cur)) validStartIds.add(cur);
+        const preds = revAdj.get(cur) || [];
+        for (const prev of preds) {
+            if (!visited.has(prev)) {
+                visited.add(prev);
+                queue.push(prev);
+            }
+        }
+    }
+
+    if (validStartIds.size === 0) {
+        return {
+            ok: false,
+            error: 'Phase 1 failed: No valid signal connection found in reverse from End node to Start node.'
+        };
+    }
+
+    return { ok: true, startIds: Array.from(validStartIds), visitedCount: visited.size };
+}
+
+/**
+ * Phase 2: Declare all non-input-signal initializer nodes (Include -> VarCreate -> CodeNode -> sFuncInit)
+ * and load everything into managers before Phase 3 execution begins.
+ */
+async function declareWorkspaceInitializers(canvas) {
+    const orderRank = {
+        includeGroup: 1,
+        LocalSpace: 2,
+        varCreate: 3,
+        codeNode: 4,
+        funcInit: 5
+    };
+
+    const candidates = [];
+    const nodeEls = Array.from(canvas.worldCanvas.querySelectorAll('.bp-node'));
+    for (const el of nodeEls) {
+        if (el.querySelector('.wire-pin[data-pin="in"][data-pin-kind="signal"]')) continue;
+        const nid = el.dataset.nodeId;
+        const entry = nid ? getNodeEntry(nid) : null;
+        if (!entry || typeof entry.declare !== 'function') continue;
+        const data = typeof entry.getData === 'function' ? entry.getData() : null;
+        const nType = data?.nodeType || '';
+        candidates.push({ nid, el, entry, nType, rank: orderRank[nType] ?? 6 });
+    }
+
+    candidates.sort((a, b) => a.rank - b.rank);
+
+    let declaredCount = 0;
+    for (const item of candidates) {
+        const res = await item.entry.declare();
+        if (res && res.ok === false) {
+            item.el.classList.add('bp-node--error');
+            return {
+                ok: false,
+                error: `Phase 2 failed at [${item.nid}]: ${res.error || 'Declaration failed'}`
+            };
+        }
+        declaredCount++;
+    }
+    return { ok: true, declaredCount };
+}
+
+/**
+ * Start toolbar action:
+ *  Phase 1: Reverse graph validation (End -> Start)
+ *  Phase 2: Declare all non-signal initializer nodes into managers
+ *  Phase 3: Run validated Start node(s) up to End
+ */
+export async function runThreePhaseStart(canvas) {
+    const targetCanvas = canvas || canvasRef;
+    if (!targetCanvas) return { ok: false, error: 'Canvas unavailable' };
+
+    clearPausedState();
+
+    // Phase 1
+    const p1 = validateReverseEndToStart(targetCanvas);
+    if (!p1.ok) {
+        logToConsole(p1.error, true);
+        return p1;
+    }
+    logToConsole(`Start Phase 1 OK: Valid reverse path End -> Start (${p1.startIds.length} Start node(s)).`);
+
+    // Phase 2
+    const p2 = await declareWorkspaceInitializers(targetCanvas);
+    if (!p2.ok) {
+        logToConsole(p2.error, true);
+        return p2;
+    }
+    logToConsole(`Start Phase 2 OK: Declared ${p2.declaredCount} initialization node(s) into managers.`);
+
+    // Phase 3
+    const sharedEpoch = beginNewProgramRun();
+    logToConsole('Start Phase 3: Executing from Start node...');
+    const startTasks = p1.startIds.map(sid => {
+        const entry = getNodeEntry(sid);
+        if (entry && typeof entry.start === 'function') {
+            return entry.start({ sharedEpoch });
+        }
+        return Promise.resolve();
+    });
+    await Promise.all(startTasks);
+    return { ok: true };
 }

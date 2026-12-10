@@ -7,9 +7,11 @@ import {
     emitSignal,
     endWork,
     getRunEpoch,
+    isBackendErrorText,
     isCycleStopped,
     nextCycleId,
-    readInputPinValue
+    readInputPinValue,
+    reportNodeError
 } from '../flowEngine.js';
 import { logToConsole } from '../consoleDock.js';
 
@@ -195,7 +197,7 @@ export function buildLineNode() {
             if (signal && isCycleStopped(cycleId, runEpoch)) return false;
 
             timingEl.textContent = `⏱ C#${cycleId} • ${elapsed} ms`;
-            const isErr = !res.ok || text.startsWith('Compile Error:') || text.startsWith('Invalid') || text.startsWith('Stale') || text.startsWith('C++ Error:');
+            const isErr = !res.ok || isBackendErrorText(text);
             if (!isErr) {
                 returnSnapshot = text;
                 if (returnOutPin) returnOutPin.dataset.storedValue = returnSnapshot;
@@ -217,12 +219,16 @@ export function buildLineNode() {
             responseBox.style.color = '#f87171';
             responseBox.textContent = text;
             logToConsole(`Inline #${lineNodeCounter}: ${text}`, true);
+            endWork(workToken);
+            reportNodeError(nodeId, text || 'Inline code failed', signal);
             return false;
         } catch (err) {
             timingEl.textContent = `⏱ Failed in ${(performance.now() - t0).toFixed(2)} ms`;
             responseBox.style.color = '#f87171';
             responseBox.textContent = `Error: ${err.message}`;
             logToConsole(`Inline #${lineNodeCounter} Error: ${err.message}`, true);
+            endWork(workToken);
+            reportNodeError(nodeId, err.message, signal);
             return false;
         } finally {
             endWork(workToken);
@@ -237,7 +243,11 @@ export function buildLineNode() {
         getData: () => ({
             nodeType: 'lineInstruction',
             scope: scopeInput.value.trim() || 'Global',
+            scopeId: Math.max(0, parseInt(callerScopeInp?.value || '1', 10) || 0),
             rType: rtypeInput.value.trim() || 'void',
+            imports: importInput.value.trim(),
+            priority: prioInput?.value.trim() || '',
+            code: codeArea.value,
             returnValue: returnSnapshot
         }),
         getPinValue: (pinName) => (pinName === 'return_out' ? returnSnapshot : undefined),

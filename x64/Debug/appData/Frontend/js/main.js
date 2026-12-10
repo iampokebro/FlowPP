@@ -1,6 +1,11 @@
 import { loadASTData } from './astLoader.js';
 import { GraphCanvas } from './canvas.js';
-import { bindFlowCanvas } from './flowEngine.js';
+import {
+    bindFlowCanvas,
+    resumeFromCheckpoint,
+    runThreePhaseStart,
+    subscribePauseState
+} from './flowEngine.js';
 import {
     buildInitializerNode,
     buildFunctionCallNode,
@@ -33,6 +38,14 @@ import {
 import { ProjectPropertiesModal } from './propertiesModal.js';
 import { ConsoleDock, logToConsole } from './consoleDock.js';
 import { clampScope, getGlobalScope, setGlobalScope, stepGlobalScope, subscribeGlobalScope } from './scopeRegistry.js';
+import {
+    fetchWorkspaceState,
+    getWorkspaceState,
+    loadWorkspaceProject,
+    saveWorkspaceProject,
+    setWorkspaceMode,
+    subscribeWorkspaceState
+} from './workspaceIO.js';
 
 function populateStarterBlueprint(canvas) {
     const fnNodeObj = buildInitializerNode();
@@ -123,10 +136,24 @@ function initTopMenubar({ canvas, search, propsModal, sendWinCmd, reloadBuiltins
         closeAllMenus();
 
         if (act === 'file-new') {
+            canvas.wires.slice().forEach(w => canvas.removeWire(w.id));
             canvas.worldCanvas.querySelectorAll('.bp-node').forEach(n => n.remove());
             canvas.updateWires();
         } else if (act === 'file-save') {
             saveProjectConfig(getProjectConfig());
+            await saveWorkspaceProject(canvas, { forceBrowse: false });
+        } else if (act === 'file-save-as') {
+            saveProjectConfig(getProjectConfig());
+            await saveWorkspaceProject(canvas, { forceBrowse: true });
+        } else if (act === 'file-open') {
+            await loadWorkspaceProject(canvas);
+        } else if (act === 'file-mode-debug') {
+            await setWorkspaceMode({ mode: 'debug' });
+        } else if (act === 'file-mode-release') {
+            await setWorkspaceMode({ mode: 'release' });
+        } else if (act === 'file-toggle-autoload') {
+            const st = getWorkspaceState();
+            await setWorkspaceMode({ autoLoadCache: !st.autoLoadCache });
         } else if (act === 'file-exit') {
             sendWinCmd('Close');
         } else if (act === 'edit-search') {
@@ -136,6 +163,10 @@ function initTopMenubar({ canvas, search, propsModal, sendWinCmd, reloadBuiltins
                 canvas.removeWire(canvas.selectedWireId);
                 canvas.selectedWireId = null;
             }
+        } else if (act === 'edit-toggle-splice') {
+            canvas.spliceWireOnDrop = !canvas.spliceWireOnDrop;
+            item.textContent = `${canvas.spliceWireOnDrop ? '✓ ' : ''}Wire Splice on Drop`;
+            logToConsole(`Wire Splice on Drop: ${canvas.spliceWireOnDrop ? 'Enabled (hold Shift to bypass)' : 'Disabled'}`);
         } else if (act === 'edit-reset-zoom') {
             canvas.resetZoom();
         } else if (act === 'proj-properties') {
@@ -169,10 +200,124 @@ async function init() {
     scopeDecBtn?.addEventListener('click', () => stepGlobalScope(-1));
     scopeIncBtn?.addEventListener('click', () => stepGlobalScope(1));
 
-    const canvas = new GraphCanvas('viewport', 'worldCanvas', () => {});
+    const wsModePill = document.getElementById('wsModePill');
+    const menuModeDebug = document.getElementById('menuModeDebug');
+    const menuModeRelease = document.getElementById('menuModeRelease');
+    const menuAutoLoad = document.getElementById('menuAutoLoadCache');
+    const syncWsModeUi = (st) => {
+        const isDebug = st.mode !== 'release';
+        if (wsModePill) {
+            wsModePill.textContent = isDebug ? 'DEBUG' : 'RELEASE';
+            wsModePill.classList.toggle('is-debug', isDebug);
+            wsModePill.classList.toggle('is-release', !isDebug);
+            wsModePill.title = isDebug
+                ? `Debug Mode (dist Cache: ${st.cacheDir}) — click to switch to Release`
+                : `Release Mode (Explorer root: ${st.projectsRoot}) — click to switch to Debug`;
+        }
+        if (menuModeDebug) menuModeDebug.textContent = `${isDebug ? '✓ ' : ''}Mode: Debug (dist Cache)`;
+        if (menuModeRelease) menuModeRelease.textContent = `${!isDebug ? '✓ ' : ''}Mode: Release (Explorer)`;
+        if (menuAutoLoad) menuAutoLoad.textContent = `${st.autoLoadCache ? '✓ ' : ''}Auto-Load Debug Cache`;
+    };
+    subscribeWorkspaceState(syncWsModeUi);
+    wsModePill?.addEventListener('click', async () => {
+        const cur = getWorkspaceState();
+        await setWorkspaceMode({ mode: cur.mode === 'debug' ? 'release' : 'debug' });
+    });
+
+    let pendingDropWire = null;
+
+    const canvas = new GraphCanvas('viewport', 'worldCanvas', {
+        onInvalidWire: (msg) => logToConsole(msg, true),
+        onWireSpliced: ({ wireKind }) => logToConsole(`Spliced node into ${wireKind} wire.`),
+        onDropWireOnBlank: ({ fromPin, worldPos }) => {
+            pendingDropWire = { fromPin, worldPos };
+            const isSig = fromPin?.dataset.pinKind === 'signal';
+            search.open({
+                section: isSig ? 'main' : 'call',
+                placeholder: 'Select a node to add & connect wire...',
+                onCancel: () => { pendingDropWire = null; }
+            });
+        }
+    });
     bindFlowCanvas(canvas);
+    canvas.viewport.addEventListener('mousedown', () => {
+        if (!search.isOpen() && !search.isLocalSpaceModalOpen()) {
+            pendingDropWire = null;
+        }
+    });
+
+    const btnRunStart = document.getElementById('btnRunStart');
+    const btnRunForward = document.getElementById('btnRunForward');
+    const btnRunCompile = document.getElementById('btnRunCompile');
+
+    btnRunStart?.addEventListener('click', async () => {
+        if (btnRunStart.disabled) return;
+        btnRunStart.disabled = true;
+        try {
+            await runThreePhaseStart(canvas);
+        } finally {
+            btnRunStart.disabled = false;
+        }
+    });
+
+    btnRunForward?.addEventListener('click', async () => {
+        if (btnRunForward.disabled) return;
+        btnRunForward.disabled = true;
+        try {
+            await resumeFromCheckpoint();
+        } finally {
+            const st = btnRunForward.classList.contains('has-checkpoint');
+            btnRunForward.disabled = !st;
+        }
+    });
+
+    btnRunCompile?.addEventListener('click', () => {
+        logToConsole('Compile & Run: placeholder (dummy) — build pipeline coming soon.');
+    });
+
+    subscribePauseState((paused) => {
+        if (!btnRunForward) return;
+        const hasCheckpoint = Boolean(paused?.frontiers?.length);
+        btnRunForward.disabled = !hasCheckpoint;
+        btnRunForward.classList.toggle('has-checkpoint', hasCheckpoint);
+        btnRunForward.title = hasCheckpoint
+            ? `Forward: Resume ${paused.frontiers.length} stopped thread wire(s) (Cycle #${paused.cycleId ?? '?'})`
+            : 'Forward (Resume stopped threads from last worked nodes)';
+    });
+
+    const findAutoConnectPin = (nodeEl, fromPin) => {
+        const fromDir = fromPin.dataset.pin;
+        const fromKind = fromPin.dataset.pinKind || 'data';
+        const wantDir = fromDir === 'out' ? 'in' : 'out';
+
+        if (fromKind === 'signal') {
+            const sigMatch = nodeEl.querySelector(`.wire-pin[data-pin="${wantDir}"][data-pin-kind="signal"]`);
+            if (sigMatch) return sigMatch;
+            if (wantDir === 'in' && nodeEl.classList.contains('ifelse-node')) {
+                return nodeEl.querySelector('.wire-pin[data-pin="in"][data-pin-name="in_a"]');
+            }
+            return null;
+        }
+        return nodeEl.querySelector(`.wire-pin[data-pin="${wantDir}"][data-pin-kind="data"]`)
+            || (wantDir === 'out' ? nodeEl.querySelector('.wire-pin.wire-out[data-space]') : null);
+    };
 
     const spawnAtCursor = (el) => {
+        if (pendingDropWire?.fromPin?.isConnected) {
+            const { fromPin, worldPos } = pendingDropWire;
+            pendingDropWire = null;
+            const spawnX = fromPin.dataset.pin === 'in' ? worldPos.x - 320 : worldPos.x + 20;
+            const spawnY = worldPos.y - 24;
+            canvas.addNode(el, spawnX, spawnY);
+            const targetPin = findAutoConnectPin(el, fromPin);
+            if (targetPin) {
+                canvas.createWire(fromPin, targetPin);
+            } else {
+                logToConsole('Node added, but no compatible pin found to auto-connect wire.', true);
+            }
+            return;
+        }
+        pendingDropWire = null;
         const { x, y } = canvas.getSpawnCoordsFromCursor();
         canvas.addNode(el, x, y);
     };
@@ -256,18 +401,43 @@ async function init() {
         }
     });
 
-    // Render starter template IMMEDIATELY so canvas never stalls waiting on header parsing/JIT
-    populateStarterBlueprint(canvas);
+    // Keyboard Save (Ctrl+S) and Open (Ctrl+O)
+    window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+            e.preventDefault();
+            saveProjectConfig(getProjectConfig());
+            saveWorkspaceProject(canvas, { forceBrowse: e.shiftKey });
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
+            e.preventDefault();
+            loadWorkspaceProject(canvas);
+        }
+    });
 
-    // Load default AST, custom sFuncs, and varSpaces non-blockingly (no upfront JIT preloading)
-    const [baseAst] = await Promise.all([
+    // Load non-blocking AST, registries, and workspace mode; auto-load Debug cache if enabled
+    const settled = await Promise.allSettled([
         loadASTData(),
         syncSFuncsFromBackend(),
         syncCustomFuncsFromBackend(),
         fetchVarSpaces(),
-        syncAllIncludeGroupsToBackend()
+        syncAllIncludeGroupsToBackend(),
+        fetchWorkspaceState()
     ]);
+    const baseAst = settled[0].status === 'fulfilled' && Array.isArray(settled[0].value) ? settled[0].value : [];
+    const initWsState = settled[5].status === 'fulfilled' && settled[5].value ? settled[5].value : getWorkspaceState();
+    syncWsModeUi(initWsState);
     setFullAstCache(baseAst);
+
+    if (initWsState.mode === 'debug' && initWsState.autoLoadCache && initWsState.hasCache) {
+        try {
+            const loaded = await loadWorkspaceProject(canvas, { silentMissing: true });
+            if (!loaded?.ok) populateStarterBlueprint(canvas);
+        } catch (err) {
+            logToConsole(`Auto-load cache failed: ${err.message}`, true);
+            populateStarterBlueprint(canvas);
+        }
+    } else {
+        populateStarterBlueprint(canvas);
+    }
 
     const activeCfg = getProjectConfig();
     search.setItems(filterAstByLoadedLibs(baseAst, activeCfg.loadedBuiltinLibs));
@@ -277,4 +447,7 @@ async function init() {
     }
 }
 
-init();
+init().catch((err) => {
+    console.error('Flow++ init error:', err);
+    try { logToConsole(`Startup error: ${err?.message || err}`, true); } catch (_) {}
+});

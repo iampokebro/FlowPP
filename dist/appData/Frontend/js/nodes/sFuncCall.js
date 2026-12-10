@@ -8,9 +8,11 @@ import {
     emitSignal,
     endWork,
     getRunEpoch,
+    isBackendErrorText,
     isCycleStopped,
     nextCycleId,
-    readInputPinValue
+    readInputPinValue,
+    reportNodeError
 } from '../flowEngine.js';
 
 let callNodeCounter = 0;
@@ -317,11 +319,17 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
         if (!fNameRaw) {
             responseBox.style.color = '#f87171';
             responseBox.textContent = 'Select or enter a function name.';
+            reportNodeError(nodeId, 'Function name missing', signal);
             return false;
         }
 
         const workToken = beginWork(nodeId, cycleId);
         const t0 = performance.now();
+        const failNode = (msg) => {
+            endWork(workToken);
+            reportNodeError(nodeId, msg, signal);
+            return false;
+        };
 
         try {
             const callerScope = Math.max(0, parseInt(callerScopeInp?.value || '1', 10) || 0);
@@ -333,7 +341,7 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
                     timingEl.textContent = `⏱ Blocked`;
                     responseBox.style.color = '#f87171';
                     responseBox.textContent = errMsg;
-                    return false;
+                    return failNode(errMsg);
                 }
                 const argInputs = Array.from(customParamsBox.querySelectorAll('.inp-sfunc-arg'));
                 const paraValues = argInputs.map((inp, idx) => {
@@ -358,7 +366,7 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
                 if (signal && isCycleStopped(cycleId, runEpoch)) return false;
 
                 timingEl.textContent = `⏱ C#${cycleId} • ${elapsed} ms`;
-                const isErr = !cRes.ok || cText.startsWith('Custom function not found:') || cText.startsWith('C++ Error:');
+                const isErr = !cRes.ok || isBackendErrorText(cText);
                 if (!isErr) {
                     returnSnapshot = cText;
                     if (returnOutPin) returnOutPin.dataset.storedValue = returnSnapshot;
@@ -371,7 +379,7 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
                 }
                 responseBox.style.color = '#f87171';
                 responseBox.textContent = cText || 'Request failed.';
-                return false;
+                return failNode(cText || 'Custom function call failed.');
             }
 
             const varPrioList = parseSpacePriorityList(spaceName);
@@ -383,10 +391,11 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
             if (signal && isCycleStopped(cycleId, runEpoch)) return false;
 
             if (!resolved.addr || resolved.addr.toLowerCase() === 'fail') {
+                const errMsg = `Scope "${resolved.primaryName}" not found`;
                 timingEl.textContent = `⏱ Failed in ${(performance.now() - t0).toFixed(2)} ms`;
                 responseBox.style.color = '#f87171';
-                responseBox.textContent = `Scope "${resolved.primaryName}" not found`;
-                return false;
+                responseBox.textContent = errMsg;
+                return failNode(errMsg);
             }
 
             storedLAdress = resolved.addr;
@@ -398,8 +407,9 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
             if (signal && isCycleStopped(cycleId, runEpoch)) return false;
 
             timingEl.textContent = `⏱ C#${cycleId} • ${elapsed} ms`;
+            const isSFuncErr = !sRes.ok || isBackendErrorText(sText);
 
-            if (sRes.ok) {
+            if (!isSFuncErr) {
                 returnSnapshot = sText;
                 if (returnOutPin) returnOutPin.dataset.storedValue = returnSnapshot;
                 returnBadge.textContent = returnSnapshot !== '' ? `Ret: ${returnSnapshot}` : 'Ret: void';
@@ -421,12 +431,12 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
 
             responseBox.style.color = '#f87171';
             responseBox.textContent = sText || 'Request failed.';
-            return false;
+            return failNode(sText || 'Function call failed.');
         } catch (err) {
             timingEl.textContent = `⏱ Failed in ${(performance.now() - t0).toFixed(2)} ms`;
             responseBox.style.color = '#f87171';
             responseBox.textContent = `Error: ${err.message}`;
-            return false;
+            return failNode(err.message);
         } finally {
             endWork(workToken);
         }
@@ -439,8 +449,11 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
             nodeType: 'sFuncCall',
             index: callNodeCounter,
             fName: fnameInput.value.trim(),
+            codeNode: selectedCodeNode || findMatchingFunc(fnameInput.value.trim())?.meta?.CodeNode || '',
             lAdress: storedLAdress,
             spaceName: effectiveScope(),
+            scopeId: Math.max(0, parseInt(callerScopeInp?.value || '1', 10) || 0),
+            args: Array.from(customParamsBox.querySelectorAll('.inp-sfunc-arg')).map(i => i.value),
             returnValue: returnSnapshot,
             varName: 'Return'
         }),

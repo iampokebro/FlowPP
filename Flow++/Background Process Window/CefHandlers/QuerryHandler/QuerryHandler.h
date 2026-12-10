@@ -23,7 +23,7 @@
 
 extern DataManager DM;
 void flowHandleWindowCommand(const std::string& cmd, std::string& responseOut);
-std::string flowHandleBrowseDialog(const std::string& mode);
+std::string flowHandleBrowseDialog(const std::string& mode, const std::string& initialDir = "");
 
 inline std::mutex& getFlowDmMutex() {
 	static std::mutex mtx;
@@ -52,10 +52,11 @@ public:
 		}
 		if (call == "browse") {
 			std::string mode = ExtractPhrase(querry, "Mode=");
+			std::string initDir = urlDecodeSimple(ExtractPhrase(querry, "InitialDir="));
 			handel_request = false;
 			CefRefPtr<NanoQueryHandler> self(this);
-			std::thread([self, mode, callback]() {
-				self->response_data_ = flowHandleBrowseDialog(mode);
+			std::thread([self, mode, initDir, callback]() {
+				self->response_data_ = flowHandleBrowseDialog(mode, initDir);
 				callback->Continue();
 			}).detach();
 			return true;
@@ -71,7 +72,7 @@ public:
 			return true;
 		}
 
-		if (call == "proj" || call == "iFunc" || call == "Func" || call == "sFunc" || call == "cNode" || call == "lineExec") {
+		if (call == "proj" || call == "ws" || call == "iFunc" || call == "Func" || call == "sFunc" || call == "cNode" || call == "lineExec") {
 			handel_request = false;
 			CefRefPtr<NanoQueryHandler> self(this);
 			std::thread([self, querry, callback]() mutable {

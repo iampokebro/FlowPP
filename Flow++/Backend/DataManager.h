@@ -43,6 +43,7 @@ public:
 		else if (Call == "lSpaces") listVarSpaces(respone, HMV);
 		else if (Call == "lvSpace") LVarSpace(querry, respone, HMV);
 		else if (Call == "proj") handleProjectCommand(querry, respone, HSF, LA, LoadFiles, LocalSaveFile, &HMF);
+		else if (Call == "ws") handleWorkspaceCommand(querry, respone);
 		else if (Call == "cNode") handleCodeNodeCommand(querry, respone, HMF, HSF, LA);
 		else if (Call == "lCFunc") listCustomFunctions(respone);
 		else if (Call == "lineExec") executeLineInstruction(querry, respone, HMV, HSF);

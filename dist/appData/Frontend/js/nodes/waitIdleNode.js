@@ -27,12 +27,17 @@ export function buildWaitIdleNode() {
                 <span>Wait Idle #${waitIdleCounter}</span>
             </div>
             <div class="lspace-header-actions">
+                <div class="bp-socket-stack">
+                    <div class="bp-socket-row">
+                        <span class="socket-label socket-label--sig">Sig</span>
+                        <span class="wire-pin wire-pin--signal wire-pin--out wire-out"
+                              data-pin="out"
+                              data-pin-kind="signal"
+                              data-pin-name="exec_out"
+                              title="Emits When All Running Nodes Are Idle"></span>
+                    </div>
+                </div>
                 <button type="button" class="btn-remove" title="Remove Node">×</button>
-                <span class="wire-pin wire-pin--signal wire-pin--out wire-out"
-                      data-pin="out"
-                      data-pin-kind="signal"
-                      data-pin-name="exec_out"
-                      title="Emits When All Running Nodes Are Idle"></span>
             </div>
         </div>
         <div class="bp-body var-body-compact">

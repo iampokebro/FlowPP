@@ -72,41 +72,81 @@ void flowHandleWindowCommand(const std::string& cmd, std::string& responseOut) {
 	responseOut = (g_mainWindow && IsZoomed(g_mainWindow)) ? "1" : "0";
 }
 
-std::string flowHandleBrowseDialog(const std::string& mode) {
+std::string flowHandleBrowseDialog(const std::string& mode, const std::string& initialDir) {
 	std::string result;
 	HRESULT hrCom = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-	IFileOpenDialog* dlg = nullptr;
-	if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&dlg))) && dlg) {
-		DWORD opts = 0;
-		dlg->GetOptions(&opts);
-		if (mode == "dir") {
-			dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR);
-		} else {
-			dlg->SetOptions(opts | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR);
-			const COMDLG_FILTERSPEC filters[] = {
-				{ L"All Files & Extensionless Headers (*.*)", L"*.*" },
-				{ L"C/C++ Headers & Libraries (*.h;*.hpp;*.a;*.lib)", L"*.h;*.hpp;*.hxx;*.hh;*.a;*.lib;*.dll" }
-			};
-			dlg->SetFileTypes(2, filters);
-			dlg->SetFileTypeIndex(1);
-		}
-		if (SUCCEEDED(dlg->Show(g_mainWindow))) {
-			IShellItem* item = nullptr;
-			if (SUCCEEDED(dlg->GetResult(&item)) && item) {
-				PWSTR pathW = nullptr;
-				if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &pathW)) && pathW) {
-					int bytes = WideCharToMultiByte(CP_UTF8, 0, pathW, -1, nullptr, 0, nullptr, nullptr);
-					if (bytes > 1) {
-						result.resize(bytes - 1);
-						WideCharToMultiByte(CP_UTF8, 0, pathW, -1, result.data(), bytes, nullptr, nullptr);
-						std::replace(result.begin(), result.end(), '\\', '/');
-					}
-					CoTaskMemFree(pathW);
-				}
-				item->Release();
+
+	auto setInitialFolder = [&](IFileDialog* fdlg) {
+		std::string dirStr = initialDir.empty() ? "C:\\" : initialDir;
+		std::replace(dirStr.begin(), dirStr.end(), '/', '\\');
+		int wLen = MultiByteToWideChar(CP_UTF8, 0, dirStr.c_str(), -1, nullptr, 0);
+		if (wLen > 0) {
+			std::wstring wDir(wLen, L'\0');
+			MultiByteToWideChar(CP_UTF8, 0, dirStr.c_str(), -1, wDir.data(), wLen);
+			IShellItem* folderItem = nullptr;
+			if (SUCCEEDED(SHCreateItemFromParsingName(wDir.c_str(), nullptr, IID_PPV_ARGS(&folderItem))) && folderItem) {
+				fdlg->SetFolder(folderItem);
+				folderItem->Release();
 			}
 		}
-		dlg->Release();
+	};
+
+	auto readItemPath = [&](IShellItem* item) {
+		if (!item) return;
+		PWSTR pathW = nullptr;
+		if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &pathW)) && pathW) {
+			int bytes = WideCharToMultiByte(CP_UTF8, 0, pathW, -1, nullptr, 0, nullptr, nullptr);
+			if (bytes > 1) {
+				result.resize(bytes - 1);
+				WideCharToMultiByte(CP_UTF8, 0, pathW, -1, result.data(), bytes, nullptr, nullptr);
+				std::replace(result.begin(), result.end(), '\\', '/');
+			}
+			CoTaskMemFree(pathW);
+		}
+		item->Release();
+	};
+
+	if (mode == "saveproj") {
+		IFileSaveDialog* sdlg = nullptr;
+		if (SUCCEEDED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&sdlg))) && sdlg) {
+			DWORD opts = 0;
+			sdlg->GetOptions(&opts);
+			sdlg->SetOptions((opts & ~FOS_OVERWRITEPROMPT) | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR);
+			sdlg->SetTitle(L"Save Flow++ Project Folder");
+			sdlg->SetFileName(L"FlowProject");
+			setInitialFolder(sdlg);
+			if (SUCCEEDED(sdlg->Show(g_mainWindow))) {
+				IShellItem* item = nullptr;
+				if (SUCCEEDED(sdlg->GetResult(&item))) readItemPath(item);
+			}
+			sdlg->Release();
+		}
+	} else {
+		IFileOpenDialog* dlg = nullptr;
+		if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&dlg))) && dlg) {
+			DWORD opts = 0;
+			dlg->GetOptions(&opts);
+			if (mode == "dir" || mode == "openproj") {
+				dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR);
+				if (mode == "openproj") dlg->SetTitle(L"Open Flow++ Project Folder");
+			} else {
+				dlg->SetOptions(opts | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR);
+				const COMDLG_FILTERSPEC filters[] = {
+					{ L"All Files & Extensionless Headers (*.*)", L"*.*" },
+					{ L"C/C++ Headers & Libraries (*.h;*.hpp;*.a;*.lib)", L"*.h;*.hpp;*.hxx;*.hh;*.a;*.lib;*.dll" }
+				};
+				dlg->SetFileTypes(2, filters);
+				dlg->SetFileTypeIndex(1);
+			}
+			if (!initialDir.empty() || mode == "openproj") {
+				setInitialFolder(dlg);
+			}
+			if (SUCCEEDED(dlg->Show(g_mainWindow))) {
+				IShellItem* item = nullptr;
+				if (SUCCEEDED(dlg->GetResult(&item))) readItemPath(item);
+			}
+			dlg->Release();
+		}
 	}
 	if (SUCCEEDED(hrCom)) CoUninitialize();
 	return result;
@@ -312,10 +352,16 @@ void flowHandleWindowCommand(const std::string& cmd, std::string& responseOut) {
 	}, cmd));
 }
 
-std::string flowHandleBrowseDialog(const std::string& mode) {
-	std::string cmd = (mode == "dir")
-		? "zenity --file-selection --directory 2>/dev/null || kdialog --getexistingdirectory 2>/dev/null"
-		: "zenity --file-selection --file-filter='C++ Headers | *.h *.hpp *.hxx' --file-filter='All | *' 2>/dev/null || kdialog --getopenfilename 2>/dev/null";
+std::string flowHandleBrowseDialog(const std::string& mode, const std::string& initialDir) {
+	std::string dirArg = initialDir.empty() ? "/" : initialDir;
+	std::string cmd;
+	if (mode == "saveproj") {
+		cmd = "zenity --file-selection --save --filename='" + dirArg + "/FlowProject' 2>/dev/null || kdialog --getsavefilename '" + dirArg + "' 2>/dev/null";
+	} else if (mode == "dir" || mode == "openproj") {
+		cmd = "zenity --file-selection --directory --filename='" + dirArg + "/' 2>/dev/null || kdialog --getexistingdirectory '" + dirArg + "' 2>/dev/null";
+	} else {
+		cmd = "zenity --file-selection --file-filter='C++ Headers | *.h *.hpp *.hxx' --file-filter='All | *' 2>/dev/null || kdialog --getopenfilename 2>/dev/null";
+	}
 	FILE* pipe = popen(cmd.c_str(), "r");
 	if (!pipe) return "";
 	char buf[2048] = {};

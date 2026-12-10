@@ -33,12 +33,17 @@ export function buildIncludeNode({ groupName = '', libs = '' } = {}) {
                 <span class="inc-node-title">Include : $${escapeHtml(defaultGroup)}</span>
             </div>
             <div class="lspace-header-actions">
+                <div class="bp-socket-stack">
+                    <div class="bp-socket-row">
+                        <span class="socket-label socket-label--data">Inc</span>
+                        <span class="wire-pin wire-pin--data wire-pin--out wire-out"
+                              data-pin="out"
+                              data-pin-kind="data"
+                              data-pin-name="include_out"
+                              title="Include Group Reference ($${escapeHtml(defaultGroup)})"></span>
+                    </div>
+                </div>
                 <button type="button" class="btn-remove" title="Remove Node">×</button>
-                <span class="wire-pin wire-pin--data wire-pin--out wire-out"
-                      data-pin="out"
-                      data-pin-kind="data"
-                      data-pin-name="include_out"
-                      title="Include Group Reference ($${escapeHtml(defaultGroup)})"></span>
             </div>
         </div>
         <div class="bp-body var-body-compact">
@@ -92,10 +97,11 @@ export function buildIncludeNode({ groupName = '', libs = '' } = {}) {
         if (res.ok) {
             timingEl.style.color = '#4ade80';
             timingEl.textContent = `⏱ $${cleanName} • ${elapsed} ms`;
-        } else {
-            timingEl.style.color = '#f87171';
-            timingEl.textContent = res.text || 'Sync failed';
+            return { ok: true };
         }
+        timingEl.style.color = '#f87171';
+        timingEl.textContent = res.text || 'Sync failed';
+        return { ok: false, error: res.text || 'Include group sync failed' };
     };
 
     nameInput.addEventListener('input', updateLabels);
@@ -117,7 +123,8 @@ export function buildIncludeNode({ groupName = '', libs = '' } = {}) {
             groupName: normalizeGroupName(nameInput.value),
             libs: libsInput.value.trim()
         }),
-        getPinValue: (pinName) => (pinName === 'include_out' ? `$${normalizeGroupName(nameInput.value)}` : undefined)
+        getPinValue: (pinName) => (pinName === 'include_out' ? `$${normalizeGroupName(nameInput.value)}` : undefined),
+        declare: syncGroup
     });
 
     nodeEl.querySelector('.btn-remove').addEventListener('click', () => {

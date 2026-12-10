@@ -2,6 +2,7 @@ import { executeCefRequest } from './cefRequest.js';
 import { getRegisteredSFuncs, registerSFunc, subscribeSFuncs } from '../sFuncRegistry.js';
 import { escapeHtml, buildIdeEditorMarkup, attachIdeEditorBehavior } from './ideEditor.js';
 import { bindHeaderScopeInput, getGlobalScope } from '../scopeRegistry.js';
+import { generateNodeId, registerNode, unregisterNode } from '../getID.js';
 
 let initNodeCounter = 0;
 
@@ -9,7 +10,9 @@ export function buildInitializerNode() {
     initNodeCounter++;
 
     const nodeEl = document.createElement('div');
+    const nodeId = generateNodeId('init');
     nodeEl.className = 'bp-node init-node';
+    nodeEl.dataset.nodeId = nodeId;
 
     nodeEl.innerHTML = `
         <div class="bp-header">
@@ -97,10 +100,11 @@ export function buildInitializerNode() {
         unsubScope();
         ideCtrl.destroy();
         unsubscribe();
+        unregisterNode(nodeId);
         nodeEl.remove();
     });
 
-    compileBtn.addEventListener('click', async () => {
+    const compileSFunc = async () => {
         const rawFName = fnameInput.value.trim();
         const rawFGroup = fgroupInput.value.trim();
         const rawRType = rtypeInput.value.trim();
@@ -108,6 +112,12 @@ export function buildInitializerNode() {
         const modPrioVal = prioInput?.value.trim() || '';
         const scopeVal = Math.max(0, parseInt(scopeInput?.value || '1', 10) || 0);
         const rawCode = codeArea.value;
+
+        if (!rawFName) {
+            responseBox.style.color = '#f87171';
+            responseBox.textContent = 'Function name required';
+            return { ok: false, error: 'Function name required' };
+        }
 
         const isUpdate = rawFName && getRegisteredSFuncs().some(fn => fn.Name === rawFName);
         const url = `app://func?Call=iFunc&FName=${encodeURIComponent(rawFName)}&FGroup=${encodeURIComponent(rawFGroup)}&RType=${encodeURIComponent(rawRType)}&Scope=${scopeVal}&Priority=${encodeURIComponent(modPrioVal)}&Import=${encodeURIComponent(rawImp)}&Code=${encodeURIComponent(rawCode)}`;
@@ -119,7 +129,7 @@ export function buildInitializerNode() {
             timingEl,
             isUpdate ? 'Updated' : 'Compiled'
         );
-        if (result.ok && (result.text === 'Successful' || result.text === 'Updated') && rawFName) {
+        if (result.ok && (result.text === 'Successful' || result.text === 'Updated')) {
             registerSFunc({
                 Name: rawFName,
                 Group: rawFGroup,
@@ -127,8 +137,26 @@ export function buildInitializerNode() {
                 Import: rawImp
             });
             syncButtonMode();
+            return { ok: true };
         }
+        return { ok: false, error: result.text || 'Compile failed' };
+    };
+
+    registerNode(nodeId, nodeEl, {
+        getData: () => ({
+            nodeType: 'funcInit',
+            fName: fnameInput.value.trim(),
+            fGroup: fgroupInput.value.trim(),
+            rType: rtypeInput.value.trim() || 'void',
+            scopeId: Math.max(0, parseInt(scopeInput?.value || '1', 10) || 0),
+            priority: prioInput?.value.trim() || '',
+            imports: importInput.value.trim(),
+            code: codeArea.value
+        }),
+        declare: compileSFunc
     });
 
-    return { element: nodeEl, index: initNodeCounter, syncEditor: ideCtrl.syncEditorVisuals };
+    compileBtn.addEventListener('click', () => compileSFunc());
+
+    return { element: nodeEl, index: initNodeCounter, id: nodeId, syncEditor: ideCtrl.syncEditorVisuals };
 }

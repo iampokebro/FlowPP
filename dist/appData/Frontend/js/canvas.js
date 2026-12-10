@@ -3,10 +3,24 @@ const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2.5;
 
 export class GraphCanvas {
-    constructor(viewportId, worldCanvasId, onZoomChange = null) {
+    constructor(viewportId, worldCanvasId, optsOrCallback = null) {
         this.viewport = document.getElementById(viewportId);
         this.worldCanvas = document.getElementById(worldCanvasId);
-        this.onZoomChange = onZoomChange;
+        if (typeof optsOrCallback === 'function') {
+            this.onZoomChange = optsOrCallback;
+            this.onDropWireOnBlank = null;
+            this.onInvalidWire = null;
+            this.onWireSpliced = null;
+        } else {
+            const opts = optsOrCallback || {};
+            this.onZoomChange = opts.onZoomChange || null;
+            this.onDropWireOnBlank = opts.onDropWireOnBlank || null;
+            this.onInvalidWire = opts.onInvalidWire || null;
+            this.onWireSpliced = opts.onWireSpliced || null;
+        }
+
+        this.spliceWireOnDrop = true;
+        this.hoverSpliceWire = null;
 
         this.panX = 0;
         this.panY = 0;
@@ -36,7 +50,36 @@ export class GraphCanvas {
         this.initDragEvents();
         this.initZoomEvents();
         this.initWireEvents();
+        this.initNodeRemovalObserver();
         this.updateTransform();
+    }
+
+    initNodeRemovalObserver() {
+        this.nodeObserver = new MutationObserver((mutations) => {
+            let removedAny = false;
+            for (const mut of mutations) {
+                for (const removed of mut.removedNodes) {
+                    if (removed.nodeType === 1 && removed.classList?.contains('bp-node')) {
+                        this.removeWiresForNode(removed);
+                        removedAny = true;
+                    }
+                }
+            }
+            if (removedAny) this.updateWires();
+        });
+        this.nodeObserver.observe(this.worldCanvas, { childList: true });
+    }
+
+    removeWiresForNode(nodeEl) {
+        if (!nodeEl) return;
+        const stale = this.wires.filter(w =>
+            nodeEl.contains(w.outPin) || nodeEl.contains(w.inPin) ||
+            !w.outPin?.isConnected || !w.inPin?.isConnected
+        );
+        for (const w of stale) {
+            if (this.selectedWireId === w.id) this.selectedWireId = null;
+            this.removeWire(w.id);
+        }
     }
 
     initWireLayer() {
@@ -72,6 +115,12 @@ export class GraphCanvas {
                     stroke-dasharray: 10 4;
                     animation: wireFlow 0.55s linear infinite;
                 }
+                .wire-path-splice-hover {
+                    stroke: #f59e0b !important;
+                    stroke-width: 4 !important;
+                    stroke-dasharray: 7 4;
+                    animation: wireFlow 0.5s linear infinite;
+                }
             </style>
         `;
 
@@ -105,6 +154,7 @@ export class GraphCanvas {
                 nodeEl.style.left = `${world.x - offsetX}px`;
                 nodeEl.style.top = `${world.y - offsetY}px`;
                 this.scheduleWireUpdate();
+                this.updateSpliceHover(nodeEl, e.shiftKey);
                 return;
             }
 
@@ -138,18 +188,40 @@ export class GraphCanvas {
             this.isPanning = false;
 
             if (this.dragNode) {
-                this.dragNode.nodeEl.classList.remove('is-dragging');
+                const droppedNode = this.dragNode.nodeEl;
+                droppedNode.classList.remove('is-dragging');
                 this.dragNode = null;
+                this.clearSpliceHover();
                 this.updateWires();
+                if (this.spliceWireOnDrop && !e.shiftKey) {
+                    this.trySpliceNodeIntoWire(droppedNode);
+                }
             }
 
             if (!this.dragWire) return;
-            const targetPin = e.target.closest?.('.wire-pin');
-            if (targetPin && this.dragWire.fromPin !== targetPin) {
-                this.createWire(this.dragWire.fromPin, targetPin);
-            }
+            const dragInfo = this.dragWire;
             this.previewPath.style.display = 'none';
             this.dragWire = null;
+
+            const targetPin = e.target.closest?.('.wire-pin');
+            if (targetPin && dragInfo.fromPin !== targetPin) {
+                this.createWire(dragInfo.fromPin, targetPin);
+                return;
+            }
+
+            const movedDist = Math.hypot(
+                (e.clientX ?? dragInfo.startClientX) - dragInfo.startClientX,
+                (e.clientY ?? dragInfo.startClientY) - dragInfo.startClientY
+            );
+            if (movedDist > 8 && !e.target.closest?.('.bp-node')) {
+                const worldPos = this.clientToWorld(e.clientX, e.clientY);
+                this.onDropWireOnBlank?.({
+                    fromPin: dragInfo.fromPin,
+                    worldPos,
+                    clientX: e.clientX,
+                    clientY: e.clientY
+                });
+            }
         });
     }
 
@@ -294,7 +366,12 @@ export class GraphCanvas {
             e.stopPropagation();
             this.clearSelectedWire();
             const start = this.getPinWorldCenter(pin);
-            this.dragWire = { fromPin: pin, start };
+            this.dragWire = {
+                fromPin: pin,
+                start,
+                startClientX: e.clientX,
+                startClientY: e.clientY
+            };
             this.previewPath.setAttribute('stroke', pin.dataset.pinKind === 'signal' ? '#10b981' : '#38bdf8');
             this.previewPath.style.display = '';
             this.previewPath.setAttribute('d', this.makeBezier(start, start));
@@ -331,6 +408,107 @@ export class GraphCanvas {
     makeBezier(a, b) {
         const dx = Math.max(60, Math.abs(b.x - a.x) * 0.5);
         return `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`;
+    }
+
+    sampleBezierPoints(a, b, steps = 18) {
+        const dx = Math.max(60, Math.abs(b.x - a.x) * 0.5);
+        const c1x = a.x + dx, c1y = a.y;
+        const c2x = b.x - dx, c2y = b.y;
+        const pts = [];
+        for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const u = 1 - t;
+            const x = (u * u * u * a.x) + (3 * u * u * t * c1x) + (3 * u * t * t * c2x) + (t * t * t * b.x);
+            const y = (u * u * u * a.y) + (3 * u * u * t * c1y) + (3 * u * t * t * c2y) + (t * t * t * b.y);
+            pts.push({ x, y });
+        }
+        return pts;
+    }
+
+    getSplicePinsForKind(nodeEl, wireKind) {
+        if (!nodeEl) return null;
+        if (wireKind === 'signal') {
+            const inPin = nodeEl.querySelector('.wire-pin[data-pin="in"][data-pin-kind="signal"]');
+            const outPin = nodeEl.querySelector('.wire-pin[data-pin="out"][data-pin-kind="signal"]');
+            return (inPin && outPin) ? { inPin, outPin } : null;
+        }
+        const inPin = nodeEl.querySelector('.wire-pin[data-pin="in"][data-pin-kind="data"]');
+        const outPin = nodeEl.querySelector('.wire-pin[data-pin="out"][data-pin-kind="data"], .wire-pin.wire-out[data-space]');
+        return (inPin && outPin) ? { inPin, outPin } : null;
+    }
+
+    findWireUnderNode(nodeEl) {
+        if (!nodeEl || this.wires.length === 0) return null;
+        const x0 = (parseFloat(nodeEl.style.left) || 0) - 8;
+        const y0 = (parseFloat(nodeEl.style.top) || 0) - 8;
+        const w = (nodeEl.offsetWidth || 260) + 16;
+        const h = (nodeEl.offsetHeight || 120) + 16;
+        const x1 = x0 + w;
+        const y1 = y0 + h;
+        const cx = x0 + w / 2;
+        const cy = y0 + h / 2;
+
+        let bestWire = null;
+        let bestDist = Infinity;
+
+        for (const wire of this.wires) {
+            if (!wire.outPin?.isConnected || !wire.inPin?.isConnected) continue;
+            if (nodeEl.contains(wire.outPin) || nodeEl.contains(wire.inPin)) continue;
+
+            const wireKind = (wire.outPin.dataset.pinKind === 'signal' && wire.inPin.dataset.pinKind === 'signal')
+                ? 'signal'
+                : 'data';
+            if (!this.getSplicePinsForKind(nodeEl, wireKind)) continue;
+
+            const a = this.getPinWorldCenter(wire.outPin);
+            const b = this.getPinWorldCenter(wire.inPin);
+            const pts = this.sampleBezierPoints(a, b, 18);
+            for (const p of pts) {
+                if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) {
+                    const d = Math.hypot(p.x - cx, p.y - cy);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        bestWire = wire;
+                    }
+                }
+            }
+        }
+        return bestWire;
+    }
+
+    clearSpliceHover() {
+        if (this.hoverSpliceWire?.animPath) {
+            this.hoverSpliceWire.animPath.classList.remove('wire-path-splice-hover');
+        }
+        this.hoverSpliceWire = null;
+    }
+
+    updateSpliceHover(nodeEl, shiftHeld = false) {
+        this.clearSpliceHover();
+        if (!this.spliceWireOnDrop || shiftHeld) return;
+        const hit = this.findWireUnderNode(nodeEl);
+        if (hit?.animPath) {
+            hit.animPath.classList.add('wire-path-splice-hover');
+            this.hoverSpliceWire = hit;
+        }
+    }
+
+    trySpliceNodeIntoWire(nodeEl) {
+        const hit = this.findWireUnderNode(nodeEl);
+        if (!hit) return false;
+        const wireKind = (hit.outPin.dataset.pinKind === 'signal' && hit.inPin.dataset.pinKind === 'signal')
+            ? 'signal'
+            : 'data';
+        const pins = this.getSplicePinsForKind(nodeEl, wireKind);
+        if (!pins) return false;
+
+        const origOut = hit.outPin;
+        const origIn = hit.inPin;
+        this.removeWire(hit.id);
+        this.createWire(origOut, pins.inPin);
+        this.createWire(pins.outPin, origIn);
+        this.onWireSpliced?.({ nodeEl, wireKind });
+        return true;
     }
 
     syncNodeConnectionMetadata(outPin, inPin, isConnecting) {
@@ -401,6 +579,19 @@ export class GraphCanvas {
         }
 
         if (outPin.closest('.bp-node') === inPin.closest('.bp-node')) return null;
+
+        const outKind = outPin.dataset.pinKind || 'data';
+        const inKind = inPin.dataset.pinKind || 'data';
+        const isIfElseSyncPin = Boolean(inPin.closest('.ifelse-node')) && (inPin.dataset.pinName === 'in_a' || inPin.dataset.pinName === 'in_b');
+
+        if (inKind === 'signal' && outKind !== 'signal') {
+            this.onInvalidWire?.('Blocked: Signal input pin must connect to a Signal output pin (cannot connect data/return pin).');
+            return null;
+        }
+        if (outKind === 'signal' && inKind !== 'signal' && !isIfElseSyncPin) {
+            this.onInvalidWire?.('Blocked: Signal output pin must connect to a Signal input pin.');
+            return null;
+        }
 
         const existingOnInput = this.wires.find(w => w.inPin === inPin);
         if (existingOnInput) {

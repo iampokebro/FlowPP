@@ -389,7 +389,7 @@ export function buildLocalSpaceNode({ name, response, isOk, initialVars = [] }) 
     }));
 
     nodeEl.innerHTML = `
-        <div class="bp-header" style="display:flex;align-items:center;justify-content:space-between;">
+        <div class="bp-header">
             <div class="bp-title">
                 <span class="exec-pin"></span>
                 <span>LocalSpace : ${escapeHtml(name)}</span>
@@ -399,8 +399,8 @@ export function buildLocalSpaceNode({ name, response, isOk, initialVars = [] }) 
                 <button type="button" class="btn-refresh-space" title="Refresh Space Variables">↻</button>
                 <button type="button" class="btn-clear-var" title="Clear LocalSpace Variables">🧹</button>
                 ${name === 'Global' ? '' : '<button type="button" class="btn-delete-space" title="Delete LocalSpace">🗑</button>'}
+                <span class="wire-pin wire-pin--data wire-pin--out wire-out" data-pin="out" data-pin-kind="data" data-pin-name="space_out" data-space="${escapeHtml(name)}" title="Output Pointer"></span>
                 <button type="button" class="btn-remove" title="Cancel / Close Node">×</button>
-                <span class="wire-pin wire-pin--out wire-out" data-pin="out" data-space="${escapeHtml(name)}" title="Output Pointer"></span>
             </div>
         </div>
         <div class="bp-body">

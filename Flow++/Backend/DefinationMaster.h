@@ -12,6 +12,7 @@
 
 #include "BuiltinMarshaller.h"
 #include "CustomCodeNodeRegistry.h"
+#include "WorkspaceSerializer.h"
 #include "Functionlity/LoaderAbstract/LoaderAbstract.h"
 #include "Functionlity/FlyCompiler/flyCompiler.hpp"
 #include "PlatformLogs.h"
@@ -723,14 +724,35 @@ inline void LVarSpace(std::string& querry, std::string& response, HandlerMasterV
 			response = "Missing VName";
 			return;
 		}
-		auto ct = space.Handler.find(vname);
-		if (ct != space.Handler.end()) {
-			response = "Variable Already Exists: " + vname;
-			return;
-		}
-
 		std::string type = urlDecodeSimple(ExtractPhrase(querry, "Type="));
 		std::string val = urlDecodeSimple(ExtractPhrase(querry, "Val="));
+		std::string upsert = ExtractPhrase(querry, "Upsert=");
+
+		auto ct = space.Handler.find(vname);
+		if (ct != space.Handler.end()) {
+			if (upsert != "1" && upsert != "true") {
+				response = "Variable Already Exists: " + vname;
+				return;
+			}
+			if (ct->second.constant) {
+				response = "Locked: $" + vname;
+				return;
+			}
+			if (!type.empty()) {
+				uint8_t nextType = getTypeCode(type);
+				if (nextType != 0 && ct->second.type != nextType) {
+					ct->second = Var{};
+					ct->second.type = nextType;
+				}
+			}
+			std::string err;
+			if (!assignVarFromString(space, vname, ct->second.type, val, err)) {
+				response = err;
+				return;
+			}
+			response = "Updated";
+			return;
+		}
 
 		space.createVar(vname, type, false);
 		if (!val.empty()) {
@@ -742,11 +764,15 @@ inline void LVarSpace(std::string& querry, std::string& response, HandlerMasterV
 		}
 	}
 	else if (cmd == "D") {
-		if (!space.isVarExisits(vname)) {
+		auto ct = space.Handler.find(vname);
+		if (ct == space.Handler.end()) {
 			response = "Variable Not Found: " + vname;
 			return;
 		}
-		
+		if (ct->second.constant) {
+			response = "Locked: $" + vname;
+			return;
+		}
 		space.delVar(vname);
 	}
 	else if (cmd == "G") {
@@ -774,6 +800,10 @@ inline void LVarSpace(std::string& querry, std::string& response, HandlerMasterV
 		auto ct = space.Handler.find(vname);
 		if (ct == space.Handler.end()) {
 			response = "Variable Not Found: " + vname;
+			return;
+		}
+		if (ct->second.constant) {
+			response = "Locked: $" + vname;
 			return;
 		}
 
@@ -1264,6 +1294,132 @@ inline void executeLineInstruction(
 	} else {
 		response = "Done";
 	}
+}
+
+inline std::string serializeWorkspaceStateJson(const flow_ws::WorkspaceAppMeta& meta) {
+	namespace fs = std::filesystem;
+	std::error_code ec;
+	const fs::path cacheDir = flow_ws::getDebugCacheDir();
+	const bool hasCache = fs::exists(cacheDir / "definitions.flow", ec) && fs::exists(cacheDir / "graph.flow", ec);
+	std::string json = "{\"ok\":true,\"mode\":\"" + escapeJsonStr(meta.mode) +
+		"\",\"autoLoadCache\":" + std::string(meta.autoLoadCache ? "true" : "false") +
+		",\"cacheDir\":\"" + escapeJsonStr(cacheDir.generic_string()) +
+		"\",\"hasCache\":" + std::string(hasCache ? "true" : "false") +
+		",\"projectsRoot\":\"" + escapeJsonStr(meta.projectsRoot) +
+		"\",\"lastProjectDir\":\"" + escapeJsonStr(meta.lastProjectDir) + "\"}";
+	return json;
+}
+
+inline void handleWorkspaceCommand(std::string& querry, std::string& response) {
+	namespace fs = std::filesystem;
+	std::string cmd = ExtractPhrase(querry, "CMD=");
+	flow_ws::WorkspaceAppMeta meta = flow_ws::loadWorkspaceAppMeta();
+
+	if (cmd == "getState") {
+		response = serializeWorkspaceStateJson(meta);
+		return;
+	}
+	if (cmd == "setMode") {
+		std::string mode = ExtractPhrase(querry, "Mode=");
+		if (mode == "debug" || mode == "release") meta.mode = mode;
+		std::string autoLoad = ExtractPhrase(querry, "AutoLoad=");
+		if (autoLoad == "1" || autoLoad == "true") meta.autoLoadCache = true;
+		else if (autoLoad == "0" || autoLoad == "false") meta.autoLoadCache = false;
+		std::string rootRaw = trim(decodeQueryField(ExtractPhrase(querry, "Root=")));
+		if (!rootRaw.empty()) meta.projectsRoot = rootRaw;
+		flow_ws::saveWorkspaceAppMeta(meta, &escapeJsonStr);
+		response = serializeWorkspaceStateJson(meta);
+		return;
+	}
+	if (cmd == "save") {
+		std::string mode = ExtractPhrase(querry, "Mode=");
+		if (mode.empty()) mode = meta.mode;
+		std::string dirRaw = decodeQueryField(ExtractPhrase(querry, "Dir="));
+		std::string defs = decodeQueryField(ExtractPhrase(querry, "Defs="));
+		std::string graph = decodeQueryField(ExtractPhrase(querry, "Graph="));
+		std::string layout = decodeQueryField(ExtractPhrase(querry, "Layout="));
+		std::string globalScope = ExtractPhrase(querry, "GlobalScope=");
+		std::string includesJson = decodeQueryField(ExtractPhrase(querry, "IncludesJson="));
+		std::string libsJson = decodeQueryField(ExtractPhrase(querry, "LibsJson="));
+		std::string nodesCount = ExtractPhrase(querry, "NodesCount=");
+		std::string wiresCount = ExtractPhrase(querry, "WiresCount=");
+
+		fs::path targetDir = (mode == "debug" || trim(dirRaw).empty())
+			? flow_ws::getDebugCacheDir()
+			: flow_ws::normalizeProjectDirPath(dirRaw);
+		if (targetDir.empty()) {
+			response = "{\"ok\":false,\"error\":\"Empty project directory\"}";
+			return;
+		}
+
+		std::error_code ec;
+		fs::create_directories(targetDir, ec);
+		if (!flow_ws::writeTextFile(targetDir / "definitions.flow", defs) ||
+			!flow_ws::writeTextFile(targetDir / "graph.flow", graph) ||
+			!flow_ws::writeTextFile(targetDir / "layout.flow", layout)) {
+			response = "{\"ok\":false,\"error\":\"Failed writing .flow files to " + escapeJsonStr(targetDir.generic_string()) + "\"}";
+			return;
+		}
+
+		std::string rootCatalogPath;
+		if (mode == "release") {
+			fs::path parentRoot = (targetDir.has_parent_path() && !targetDir.parent_path().empty())
+				? targetDir.parent_path()
+				: targetDir;
+			rootCatalogPath = flow_ws::updateFolderRootCatalogJson(
+				parentRoot, targetDir, globalScope, includesJson, libsJson, nodesCount, wiresCount, &escapeJsonStr
+			);
+			meta.projectsRoot = parentRoot.generic_string();
+		}
+		meta.mode = mode;
+		meta.lastProjectDir = targetDir.generic_string();
+		flow_ws::saveWorkspaceAppMeta(meta, &escapeJsonStr);
+
+		response = "{\"ok\":true,\"mode\":\"" + escapeJsonStr(mode) +
+			"\",\"dir\":\"" + escapeJsonStr(targetDir.generic_string()) +
+			"\",\"projectsRoot\":\"" + escapeJsonStr(meta.projectsRoot) +
+			"\",\"rootCatalog\":\"" + escapeJsonStr(rootCatalogPath) + "\"}";
+		return;
+	}
+	if (cmd == "load") {
+		std::string mode = ExtractPhrase(querry, "Mode=");
+		if (mode.empty()) mode = meta.mode;
+		std::string dirRaw = decodeQueryField(ExtractPhrase(querry, "Dir="));
+		fs::path targetDir = (mode == "debug" || trim(dirRaw).empty())
+			? flow_ws::getDebugCacheDir()
+			: flow_ws::normalizeProjectDirPath(dirRaw);
+
+		bool okDefs = false, okGraph = false, okLayout = false;
+		std::string defs = flow_ws::readTextFile(targetDir / "definitions.flow", &okDefs);
+		std::string graph = flow_ws::readTextFile(targetDir / "graph.flow", &okGraph);
+		std::string layout = flow_ws::readTextFile(targetDir / "layout.flow", &okLayout);
+
+		if (!okDefs && !okGraph) {
+			response = "{\"ok\":false,\"error\":\"No saved .flow workspace found in " + escapeJsonStr(targetDir.generic_string()) + "\"}";
+			return;
+		}
+
+		std::string rootCatalogJson;
+		if (mode == "release" && !dirRaw.empty()) {
+			fs::path parentRoot = (targetDir.has_parent_path() && !targetDir.parent_path().empty())
+				? targetDir.parent_path()
+				: targetDir;
+			rootCatalogJson = flow_ws::readTextFile(parentRoot / "flowpp_projects.json");
+			meta.projectsRoot = parentRoot.generic_string();
+			meta.lastProjectDir = targetDir.generic_string();
+			flow_ws::saveWorkspaceAppMeta(meta, &escapeJsonStr);
+		}
+
+		response = "{\"ok\":true,\"mode\":\"" + escapeJsonStr(mode) +
+			"\",\"dir\":\"" + escapeJsonStr(targetDir.generic_string()) +
+			"\",\"projectsRoot\":\"" + escapeJsonStr(meta.projectsRoot) +
+			"\",\"definitions\":\"" + escapeJsonStr(defs) +
+			"\",\"graph\":\"" + escapeJsonStr(graph) +
+			"\",\"layout\":\"" + escapeJsonStr(layout) +
+			"\",\"rootCatalog\":\"" + escapeJsonStr(rootCatalogJson) + "\"}";
+		return;
+	}
+	response = "{\"ok\":false,\"error\":\"Unknown workspace command\"}";
 }
 
 

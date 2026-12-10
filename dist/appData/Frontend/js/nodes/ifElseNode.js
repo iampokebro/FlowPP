@@ -72,25 +72,27 @@ export function buildIfElseNode({ operator = '==' } = {}) {
                 <span class="exec-pin"></span>
                 <span>If / Else #${ifElseCounter}</span>
             </div>
-            <div class="bp-socket-stack">
-                <div class="bp-socket-row">
-                    <span class="ifelse-out-tag ifelse-out-tag--true">If</span>
-                    <span class="wire-pin wire-pin--signal wire-pin--out wire-out"
-                          data-pin="out"
-                          data-pin-kind="signal"
-                          data-pin-name="if_out"
-                          title="True / If Output Signal"></span>
+            <div class="lspace-header-actions">
+                <div class="bp-socket-stack">
+                    <div class="bp-socket-row">
+                        <span class="ifelse-out-tag ifelse-out-tag--true">If</span>
+                        <span class="wire-pin wire-pin--signal wire-pin--out wire-out"
+                              data-pin="out"
+                              data-pin-kind="signal"
+                              data-pin-name="if_out"
+                              title="True / If Output Signal"></span>
+                    </div>
+                    <div class="bp-socket-row">
+                        <span class="ifelse-out-tag ifelse-out-tag--false">Else</span>
+                        <span class="wire-pin wire-pin--signal wire-pin--out wire-out"
+                              data-pin="out"
+                              data-pin-kind="signal"
+                              data-pin-name="else_out"
+                              title="False / Else Output Signal"></span>
+                    </div>
                 </div>
-                <div class="bp-socket-row">
-                    <span class="ifelse-out-tag ifelse-out-tag--false">Else</span>
-                    <span class="wire-pin wire-pin--signal wire-pin--out wire-out"
-                          data-pin="out"
-                          data-pin-kind="signal"
-                          data-pin-name="else_out"
-                          title="False / Else Output Signal"></span>
-                </div>
+                <button type="button" class="btn-remove" title="Remove Node">×</button>
             </div>
-            <button type="button" class="btn-remove" title="Remove Node">×</button>
         </div>
         <div class="bp-body var-body-compact">
             <div class="ifelse-expr-row">

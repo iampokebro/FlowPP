@@ -1,6 +1,7 @@
 import { escapeHtml, buildIdeEditorMarkup, attachIdeEditorBehavior } from './ideEditor.js';
 import { removeCodeNodeFunctions, setCustomFunctionsForNode } from '../customFuncRegistry.js';
 import { bindHeaderScopeInput, getGlobalScope } from '../scopeRegistry.js';
+import { generateNodeId, registerNode, unregisterNode } from '../getID.js';
 import { logToConsole } from '../consoleDock.js';
 
 let codeNodeCounter = 0;
@@ -10,7 +11,9 @@ export function buildCodeNode() {
     let currentNodeName = `Module${codeNodeCounter}`;
 
     const nodeEl = document.createElement('div');
+    const nodeId = generateNodeId('code');
     nodeEl.className = 'bp-node init-node code-module-node';
+    nodeEl.dataset.nodeId = nodeId;
 
     nodeEl.innerHTML = `
         <div class="bp-header">
@@ -109,7 +112,7 @@ export function buildCodeNode() {
         }).join('');
     };
 
-    compileBtn.addEventListener('click', async () => {
+    const compileCodeNode = async () => {
         const nodeName = currentNodeName;
         const code = codeArea.value;
         compileBtn.disabled = true;
@@ -141,29 +144,50 @@ export function buildCodeNode() {
                 responseBox.style.color = '#4ade80';
                 responseBox.textContent = `Compiled to Custom (${count} fn${count === 1 ? '' : 's'})`;
                 logToConsole(`Code Node [${parsed.codeNode}] compiled in ${elapsed} ms (${count} functions registered to Custom).`);
-            } else {
-                responseBox.style.color = '#f87171';
-                responseBox.textContent = parsed.error || 'Compilation failed';
-                logToConsole(`Code Node [${nodeName}] Error: ${parsed.error || 'Compilation failed'}`, true);
+                return { ok: true };
             }
+            const errMsg = parsed.error || 'Compilation failed';
+            responseBox.style.color = '#f87171';
+            responseBox.textContent = errMsg;
+            logToConsole(`Code Node [${nodeName}] Error: ${errMsg}`, true);
+            return { ok: false, error: errMsg };
         } catch (err) {
             timingEl.textContent = `⏱ Failed in ${(performance.now() - t0).toFixed(2)} ms`;
             responseBox.style.color = '#f87171';
             responseBox.textContent = `Error: ${err.message}`;
             logToConsole(`Code Node Error: ${err.message}`, true);
+            return { ok: false, error: err.message };
         } finally {
             compileBtn.disabled = false;
             compileBtn.textContent = 'Compile';
         }
-    });
+    };
+
+    compileBtn.addEventListener('click', () => compileCodeNode());
 
     nodeEl.querySelector('.btn-remove').addEventListener('click', () => {
         removeCodeNodeFunctions(lastCompiledName || currentNodeName);
         fetch(`app://func?Call=cNode&Cmd=remove&Name=${encodeURIComponent(lastCompiledName || currentNodeName)}`).catch(() => {});
         unsubScope();
         ideCtrl.destroy();
+        unregisterNode(nodeId);
         nodeEl.remove();
     });
 
-    return { element: nodeEl, index: codeNodeCounter, syncEditor: ideCtrl.syncEditorVisuals };
+    registerNode(nodeId, nodeEl, {
+        getData: () => ({
+            nodeType: 'codeNode',
+            name: currentNodeName,
+            scopeId: Math.max(0, parseInt(scopeInp?.value || '1', 10) || 0),
+            priority: prioInp?.value.trim() || '',
+            code: codeArea.value
+        }),
+        setName: (nextName) => {
+            currentNodeName = String(nextName || '').trim() || currentNodeName;
+            titleEl.textContent = currentNodeName;
+        },
+        declare: compileCodeNode
+    });
+
+    return { element: nodeEl, index: codeNodeCounter, id: nodeId, syncEditor: ideCtrl.syncEditorVisuals };
 }

@@ -115,13 +115,13 @@ export function buildStartNode() {
         return cycleId;
     };
 
-    const startFlow = async () => {
+    const startFlow = async ({ sharedEpoch = null } = {}) => {
         if (isRunning) {
             stopLoop(`Stopped after Cycle #${lastCycleId}`);
             return;
         }
 
-        const activeEpoch = beginNewProgramRun();
+        const activeEpoch = sharedEpoch ?? beginNewProgramRun();
         isRunning = true;
         const myToken = ++loopToken;
         startBtn.textContent = contChk.checked ? 'Stop' : 'Running...';
@@ -154,6 +154,7 @@ export function buildStartNode() {
             continuous: contChk.checked,
             isRunning
         }),
+        start: startFlow,
         onSignal: async (_pinName, signal) => {
             if (signal?.postEnd || signal?.ended) return;
             if (isCycleStopped(signal?.cycleId, signal?.runEpoch)) return;

@@ -3,10 +3,12 @@ import { emitSignal, isCycleStopped, nextThreadId } from '../flowEngine.js';
 
 let threadNodeCounter = 0;
 
-export function buildThreadNode() {
+export function buildThreadNode({ threadCount: initialThreads = null } = {}) {
     threadNodeCounter++;
     const defaultThreads = Math.max(2, Number(navigator.hardwareConcurrency) || 4);
-    let threadCount = defaultThreads;
+    let threadCount = Number.isFinite(Number(initialThreads)) && Number(initialThreads) >= 1
+        ? Math.min(32, parseInt(initialThreads, 10))
+        : defaultThreads;
 
     const nodeEl = document.createElement('div');
     const nodeId = generateNodeId('thread');
