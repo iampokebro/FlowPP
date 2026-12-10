@@ -52,15 +52,20 @@ inline std::vector<std::string> getWordArray(const std::string& Str) {
 
 
 inline size_t findVar(std::string& str, size_t& start) {
-    start = str.find_first_of("%$@", start);
+    start = str.find_first_of("$", start);
     if (start == std::string::npos || start >= str.size()) return std::string::npos;
-    size_t last = str.find_first_of(" */%$+-=;@'\"", start + 1);
+    size_t last = str.find_first_of(" \t\r\n,()*/%$+-=;@'\"<>&|!?:[]{}.", start + 1);
     if (last == std::string::npos) return str.size();
     return last;
 }
 
 inline std::string ExtractPhrase(std::string& querry, std::string value) {
-    size_t find = querry.find(value);
+    size_t pos = 0;
+    size_t find = std::string::npos;
+    while ((find = querry.find(value, pos)) != std::string::npos) {
+        if (find == 0 || querry[find - 1] == '&') break;
+        pos = find + 1;
+    }
     if (find == std::string::npos) return "";
 
     size_t start = find + value.size();
@@ -166,10 +171,13 @@ inline std::vector<std::any> ExtractPara(std::string& query) {
     std::string rawPara = ExtractBlockValue(query, "para");
     std::string rawType = ExtractBlockValue(query, "type");
 
-    if (rawPara.empty() || rawType.empty()) return params;
+    if (rawType.empty()) return params;
 
-    std::vector<std::string> valTokens = splitComma(rawPara);
+    std::vector<std::string> valTokens = rawPara.empty() ? std::vector<std::string>{} : splitComma(rawPara);
     std::vector<std::string> typeTokens = splitComma(rawType);
+    if (valTokens.empty() && typeTokens.size() == 1) {
+        valTokens.push_back("");
+    }
 
     if (valTokens.size() != typeTokens.size()) {
         throw std::runtime_error("Parameter count and type count mismatch!");
@@ -211,6 +219,7 @@ inline std::string anyToString(const std::any& a) {
     if (a.type() == typeid(int))         return std::to_string(std::any_cast<int>(a));
     if (a.type() == typeid(float))       return std::to_string(std::any_cast<float>(a));
     if (a.type() == typeid(double))      return std::to_string(std::any_cast<double>(a));
+    if (a.type() == typeid(bool))        return std::any_cast<bool>(a) ? "true" : "false";
     if (a.type() == typeid(std::string)) return std::any_cast<const std::string&>(a);
     if (a.type() == typeid(const char*)) return std::string(std::any_cast<const char*>(a));
     return "<unsupported type: " + std::string(a.type().name()) + ">";

@@ -13,10 +13,35 @@ extern FlyCompiler FC;
 
 struct HandlerSmartFunction {
 	std::unordered_map<std::string, Function> Handler;
+	std::vector<std::string> GlobalIncludes;
+	std::unordered_map<std::string, std::vector<std::string>> IncludeGroups;
+	std::vector<std::string> LibraryFiles;
+	std::string ProjectDir;
+	bool IncludeEntireProject = false;
+
+	void syncCompilerIncludeDirs() {
+		std::vector<std::string> dirs;
+		if (!ProjectDir.empty()) dirs.push_back(ProjectDir);
+		FC.setIncludeDirs(dirs);
+		if (!LibraryFiles.empty()) FC.setLibraryFiles(LibraryFiles);
+	}
 
 public:
-	bool addFunction(std::string& FuncName, std::string& FuncGroup, std::string& retType, std::string& Imports, std::string& Code, ManagerBase& MB) {
-		
+	std::string lastError;
+
+	bool addFunction(
+		std::string& FuncName,
+		std::string& FuncGroup,
+		std::string& retType,
+		std::string& Imports,
+		std::string& Code,
+		ManagerBase& MB,
+		uint16_t scopeId = 1,
+		const std::string& priority = ""
+	) {
+		syncCompilerIncludeDirs();
+		lastError.clear();
+
 		auto it = Handler.find(FuncName);
 		if (it != Handler.end()) {
 			Function Fn = it->second;
@@ -24,10 +49,13 @@ public:
 			Fn.retType = retType;
 			Fn.Imports = Imports;
 			Fn.Code = Code;
+			Fn.scopeId = scopeId;
+			Fn.Priority = priority;
 			Fn.Local = nullptr;
 			Fn.Global = nullptr;
-			Fn.Compile(1, 1);
-			if (!FC.compileFunction(MB, FuncName, FuncGroup, Fn.Code)) return false;
+			Fn.Compile(1, 1, GlobalIncludes, IncludeGroups, ProjectDir, IncludeEntireProject);
+			if (!Fn.CompileError.empty()) { lastError = Fn.CompileError; return false; }
+			if (!FC.compileFunction(MB, FuncName, FuncGroup, Fn.Code)) { lastError = FC.getLastError(); return false; }
 			it->second = std::move(Fn);
 			return true;
 		}
@@ -38,14 +66,25 @@ public:
 		Fn.retType = retType;
 		Fn.Imports = Imports;
 		Fn.Code = Code;
-		Fn.Compile(1, 1);
+		Fn.scopeId = scopeId;
+		Fn.Priority = priority;
+		Fn.Compile(1, 1, GlobalIncludes, IncludeGroups, ProjectDir, IncludeEntireProject);
+		if (!Fn.CompileError.empty()) { lastError = Fn.CompileError; return false; }
 
-		if (!FC.compileFunction(MB, FuncName, FuncGroup, Fn.Code)) return false;
+		if (!FC.compileFunction(MB, FuncName, FuncGroup, Fn.Code)) { lastError = FC.getLastError(); return false; }
 		Handler[FuncName] = std::move(Fn);
 		return true;
 	}
 
-	void exeFunction(std::string& FuncName, uintptr_t LocalAddress, ManagerBase& MB, HandlerMasterVar& hmv, std::string& response) {
+	void exeFunction(
+		std::string& FuncName,
+		uintptr_t LocalAddress,
+		ManagerBase& MB,
+		HandlerMasterVar& hmv,
+		std::string& response,
+		const std::string& runtimePriority = "",
+		int runtimeScope = -1
+	) {
 		auto it = Handler.find(FuncName);
 		if (it == Handler.end()) {
 			response = "SmartFunction not found: " + FuncName;
@@ -68,8 +107,10 @@ public:
 
 		it->second.initManagerVar(localPtr);
 
-		// Pass ABI-safe bridges so compiled DLLs never mutate host STL/heap directly.
-		ManagerVariableBridge localBridge = localPtr->makeBridge();
+		const std::string& effPriority = runtimePriority.empty() ? it->second.Priority : runtimePriority;
+		const int effScope = (runtimeScope >= 0) ? runtimeScope : static_cast<int>(it->second.scopeId);
+		FlowScopeSession session = hmv.buildScopeSession(localPtr, effPriority, effScope);
+		ManagerVariableBridge localBridge = makeSessionBridge(session);
 		ManagerVariableBridge globalBridge = globalPtr->makeBridge();
 
 		MB.Execute(FuncName, { &localBridge, &globalBridge });
@@ -88,7 +129,6 @@ public:
 			case static_cast<uint8_t>(VarIds::String): retStr = (retIt->second.String ? retIt->second.String : ""); break;
 			default: break;
 			}
-			std::cout << retStr << "\n";
 			if (!it->second.retType.empty() && it->second.retType != "void") {
 				response = std::move(retStr);
 				return;

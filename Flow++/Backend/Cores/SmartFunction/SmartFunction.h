@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <algorithm>
 #include <filesystem>
+#include <unordered_map>
+#include <unordered_set>
 
 #include "../../Functionlity/ManagerVariable/ManagerVariable.h"
 #include "../../PlatformPaths.h"
@@ -42,8 +44,21 @@ inline std::string cpath = std::filesystem::current_path().generic_string();
 
 inline std::vector<std::string> APath = 
     { "\"" + resolveManagerVariableHeaderPath() + "\"",
-        "<cstring>"
+        "<cstring>",
+        "<cstdint>"
     };
+
+using BangExpandHook = bool(*)(
+    std::string& code,
+    std::vector<std::string>& extraIncludes,
+    uint16_t callerScopeId,
+    const std::string& priorityRaw,
+    std::string& errorOut
+);
+inline BangExpandHook& getBangExpandHook() {
+    static BangExpandHook hook = nullptr;
+    return hook;
+}
 
 ///started at 11/11/2026 DD/MM/YYYY
 ///ended at 13/11/2026 DD/MM/YY
@@ -60,9 +75,175 @@ struct ImportData {
     std::string name = "";
 };
 
+inline std::vector<std::string> splitIncludeTokens(const std::string& raw) {
+    std::vector<std::string> tokens;
+    std::string cur;
+    bool inQuote = false;
+    char quoteChar = '\0';
+
+    auto flush = [&]() {
+        std::string t = trim(cur);
+        cur.clear();
+        if (!t.empty()) tokens.push_back(t);
+    };
+
+    for (size_t i = 0; i < raw.size(); ++i) {
+        char c = raw[i];
+        if (!inQuote && (c == '"' || c == '<')) {
+            inQuote = true;
+            quoteChar = (c == '<') ? '>' : '"';
+            cur.push_back(c);
+        } else if (inQuote && c == quoteChar) {
+            cur.push_back(c);
+            inQuote = false;
+        } else if (!inQuote && (c == ',' || c == ';' || c == '\n' || c == '\r')) {
+            flush();
+        } else {
+            cur.push_back(c);
+        }
+    }
+    flush();
+    return tokens;
+}
+
+inline std::string formatIncludeSpec(const std::string& rawToken, const std::string& projectDir = "") {
+    namespace fs = std::filesystem;
+    std::string t = trim(rawToken);
+    if (t.empty()) return "";
+
+    if (t.rfind("#include", 0) == 0) {
+        t = trim(t.substr(8));
+        if (t.empty()) return "";
+    }
+
+    auto ieq = [](const std::string& a, const char* b) {
+        std::string al = a;
+        std::transform(al.begin(), al.end(), al.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        return al == b;
+    };
+
+    if (t.front() == '<' && t.back() == '>' && t.size() > 2) {
+        std::string inner = t.substr(1, t.size() - 2);
+        if (ieq(inner, "iostream.h")) return "<iostream>";
+        return t;
+    }
+    if (t.front() == '"' && t.back() == '"' && t.size() > 2) {
+        std::string inner = t.substr(1, t.size() - 2);
+        std::error_code ec;
+        if (fs::exists(inner, ec)) return "\"" + fs::weakly_canonical(inner, ec).generic_string() + "\"";
+        if (!projectDir.empty() && fs::exists(fs::path(projectDir) / inner, ec)) {
+            return "\"" + fs::weakly_canonical(fs::path(projectDir) / inner, ec).generic_string() + "\"";
+        }
+        return t;
+    }
+
+    std::error_code ec;
+    if (fs::exists(t, ec)) {
+        return "\"" + fs::weakly_canonical(t, ec).generic_string() + "\"";
+    }
+    if (!projectDir.empty()) {
+        fs::path projCand = fs::path(projectDir) / t;
+        if (fs::exists(projCand, ec)) {
+            return "\"" + fs::weakly_canonical(projCand, ec).generic_string() + "\"";
+        }
+    }
+
+    if (ieq(t, "iostream.h")) return "<iostream>";
+    if (t.find('/') != std::string::npos || t.find('\\') != std::string::npos || t.find(':') != std::string::npos) {
+        return "\"" + t + "\"";
+    }
+    return "<" + t + ">";
+}
+
+inline std::vector<std::string> expandIncludeEntries(
+    const std::string& rawImports,
+    const std::unordered_map<std::string, std::vector<std::string>>& includeGroups,
+    const std::string& projectDir,
+    std::unordered_set<std::string>& visitedGroups,
+    int depth = 0
+) {
+    std::vector<std::string> resolved;
+    if (depth > 8) return resolved;
+
+    for (const std::string& tok : splitIncludeTokens(rawImports)) {
+        if (!tok.empty() && tok.front() == '$' && tok.size() > 1) {
+            std::string grp = tok.substr(1);
+            if (!visitedGroups.insert(grp).second) continue;
+            auto it = includeGroups.find(grp);
+            if (it != includeGroups.end()) {
+                for (const std::string& libSpec : it->second) {
+                    auto nested = expandIncludeEntries(libSpec, includeGroups, projectDir, visitedGroups, depth + 1);
+                    resolved.insert(resolved.end(), nested.begin(), nested.end());
+                }
+            }
+            continue;
+        }
+        std::string formatted = formatIncludeSpec(tok, projectDir);
+        if (!formatted.empty()) resolved.push_back(formatted);
+    }
+    return resolved;
+}
+
+inline bool containsCppReturnKeyword(const std::string& code) {
+    const size_t n = code.size();
+    size_t i = 0;
+    auto isIdent = [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+    };
+    while (i < n) {
+        char c = code[i];
+        if (c == '/' && i + 1 < n && code[i + 1] == '/') {
+            size_t end = code.find('\n', i);
+            i = (end == std::string::npos) ? n : end;
+            continue;
+        }
+        if (c == '/' && i + 1 < n && code[i + 1] == '*') {
+            size_t end = code.find("*/", i + 2);
+            i = (end == std::string::npos) ? n : end + 2;
+            continue;
+        }
+        if (c == '"' || c == '\'') {
+            char q = c;
+            ++i;
+            while (i < n) {
+                char qc = code[i++];
+                if (qc == '\\' && i < n) { ++i; continue; }
+                if (qc == q) break;
+            }
+            continue;
+        }
+        if (i + 6 <= n && code.compare(i, 6, "return") == 0) {
+            bool leftOk = (i == 0 || !isIdent(code[i - 1]));
+            bool rightOk = (i + 6 == n || !isIdent(code[i + 6]));
+            if (leftOk && rightOk) return true;
+        }
+        ++i;
+    }
+    return false;
+}
+
+inline std::string wrapFlowBodyWithReturn(const std::string& body, const std::string& retType) {
+    std::string trimmed = trim(retType);
+    std::string cRet = (trimmed == "string" || trimmed == "std::string")
+        ? "std::string"
+        : (trimmed.empty() ? "void" : trimmed);
+
+    if (containsCppReturnKeyword(body)) {
+        if (cRet != "void") {
+            return "auto __flow_ret_val = ([&]() -> " + cRet + " {\n" + body +
+                "\n})();\nLocal->setC(\"Return\");\n*Local = __flow_ret_val;\n";
+        }
+        return "([&]() -> void {\n" + body + "\n})();\n";
+    }
+    return body;
+}
+
 class Function {
 public:
     uint8_t id = 0;
+    uint16_t scopeId = 1;
+    std::string Priority = "";
+    std::string CompileError = "";
     std::string FuncName = "";
     std::string FuncGroup = "";
     std::string retname = "";
@@ -71,29 +252,52 @@ public:
     std::string Code = "";
     ManagerVariable *Local = nullptr;
     ManagerVariable *Global = nullptr;
+    std::vector<std::string> ResolvedIncludes;
 
     //int, double, float, char, const char*, bool
-    std::vector<ImportData> ImportDataS; // name : type according to ManagerVaraiable use VarIds
+    std::vector<ImportData> ImportDataS; // kept for Return compatibility
 
-    ///Remember that i have to move all this to the getWordArray so can give precise location
-    void parseImport() {
-        //take first word ignore spaces always, and find until the next space,  to get the word its just a state machine
-        std::vector<std::string> Parsed = getWordArray(Imports);
-        std::vector<ImportData> ImportDataTem;
-        for (size_t i = 0; i + 1 < Parsed.size(); i += 2) {
-            ImportData ID{};
-            //check for type
-            if (std::ranges::find(VarTypes, Parsed[i]) == VarTypes.end()) {
-                std::cout << "No Such Varaible " << Parsed[i] << " " << Parsed[i+1] << "\n";
-                return;
+    void parseImport(
+        const std::vector<std::string>& globalIncludes = {},
+        const std::unordered_map<std::string, std::vector<std::string>>& includeGroups = {},
+        const std::string& projectDir = "",
+        bool includeEntireProject = false
+    ) {
+        ImportDataS.clear();
+        ResolvedIncludes.clear();
+        std::unordered_set<std::string> seen;
+
+        auto pushUnique = [&](const std::string& incSpec) {
+            if (incSpec.empty()) return;
+            if (seen.insert(incSpec).second) ResolvedIncludes.push_back(incSpec);
+        };
+
+        for (const std::string& baseInc : APath) {
+            pushUnique(baseInc);
+        }
+        for (const std::string& gInc : globalIncludes) {
+            std::unordered_set<std::string> vis;
+            for (const auto& s : expandIncludeEntries(gInc, includeGroups, projectDir, vis)) {
+                pushUnique(s);
             }
-            ID.type = getTypeCode(Parsed[i]);
-            //set the name
-            ID.name = Parsed[i+1];
-            ImportDataTem.push_back(ID);
+        }
+        if (includeEntireProject && !projectDir.empty()) {
+            namespace fs = std::filesystem;
+            std::error_code ec;
+            for (const auto& entry : fs::recursive_directory_iterator(projectDir, fs::directory_options::skip_permission_denied, ec)) {
+                if (!entry.is_regular_file(ec)) continue;
+                std::string ext = entry.path().extension().string();
+                std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (ext == ".h" || ext == ".hpp" || ext == ".hxx") {
+                    pushUnique("\"" + fs::weakly_canonical(entry.path(), ec).generic_string() + "\"");
+                }
+            }
         }
 
-        ImportDataS = ImportDataTem;
+        std::unordered_set<std::string> vis;
+        for (const auto& s : expandIncludeEntries(Imports, includeGroups, projectDir, vis)) {
+            pushUnique(s);
+        }
     }
 
     //Now Parameter are known so storing it in Local ManagerVariable
@@ -131,46 +335,74 @@ public:
 
 
 
-private://today i have to do something about fly compilation
-    //take output and try finding $Var or %Var
-    //done this can convert our special c++ to normal c++(working now only for vars)
+public:
     void parseFn() {
-        size_t start = 0;
-        size_t last = 0;
-        /*Code = "ManagerVariable* Global = reinterpret_cast<ManagerVariable*>(" + std::to_string(reinterpret_cast<uintptr_t>(&Global)) + ");\n" +
-            "ManagerVariable** LocalSlot = reinterpret_cast<ManagerVariable**>(" + std::to_string(reinterpret_cast<uintptr_t>(&Local)) + ");\n" +
-            "ManagerVariable* Local = *LocalSlot;\n" +
-            Code;*/
+        auto isIdentStart = [](char c) {
+            return std::isalpha(static_cast<unsigned char>(c)) || c == '_';
+        };
+        auto isIdentChar = [](char c) {
+            return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+        };
 
-        while (true) {
-            last = findVar(Code, start);
-            if (last == std::string::npos || start == std::string::npos || start >= Code.size()) break;
+        std::string out;
+        out.reserve(Code.size() + 32);
+        const size_t n = Code.size();
+        size_t i = 0;
 
-            std::string var = Code.substr(start+1, last - start - 1);
-            std::string type = Code.substr(start, 1);
-
-            std::string rept = "";
-
-            size_t replaceLen = last - start;
-            if (type == "%") rept = "Local->setC(\"" + var + "\");\n *Local ";
-            else if(type == "$") rept = "Global->setC(\"" + var + "\");\n *Global ";
-            else if (type == "@") {
-                rept = "Local->setC(\"Return\");\n *Local = ";
-                replaceLen = 1;
+        while (i < n) {
+            char c = Code[i];
+            if (c == '/' && i + 1 < n && Code[i + 1] == '/') {
+                size_t end = Code.find('\n', i);
+                if (end == std::string::npos) end = n;
+                out.append(Code, i, end - i);
+                i = end;
+                continue;
             }
-            
-
-            if (!rept.empty()) {
-                Code.replace(start, replaceLen, rept);
-                start += rept.size();
-            } else start = last;
-
+            if (c == '/' && i + 1 < n && Code[i + 1] == '*') {
+                size_t end = Code.find("*/", i + 2);
+                end = (end == std::string::npos) ? n : (end + 2);
+                out.append(Code, i, end - i);
+                i = end;
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                char q = c;
+                out.push_back(c);
+                ++i;
+                while (i < n) {
+                    char qc = Code[i];
+                    out.push_back(qc);
+                    ++i;
+                    if (qc == '\\' && i < n) {
+                        out.push_back(Code[i]);
+                        ++i;
+                        continue;
+                    }
+                    if (qc == q) break;
+                }
+                continue;
+            }
+            if (c == '$' && i + 1 < n && isIdentStart(Code[i + 1])) {
+                bool prevIsIdent = (i > 0 && isIdentChar(Code[i - 1]));
+                if (!prevIsIdent) {
+                    size_t j = i + 1;
+                    while (j < n && isIdentChar(Code[j])) ++j;
+                    std::string varName = Code.substr(i + 1, j - (i + 1));
+                    out += "Local->var(\"" + varName + "\")";
+                    i = j;
+                    continue;
+                }
+            }
+            out.push_back(c);
+            ++i;
         }
+        Code = std::move(out);
     }
 
     void convertFn() {
         std::string header = "#ifndef FLOW_SMART_FUNC_DLL\n#define FLOW_SMART_FUNC_DLL\n#endif\n";
-        for (const std::string& P : APath) {
+        const std::vector<std::string>& incList = ResolvedIncludes.empty() ? APath : ResolvedIncludes;
+        for (const std::string& P : incList) {
             if (!P.empty() && (P.front() == '"' || P.front() == '<')) {
                 header += "#include " + P + "\n";
             }
@@ -178,6 +410,8 @@ private://today i have to do something about fly compilation
                 header += "#include \"" + P + "\"\n";
             }
         }
+
+        const std::string wrappedBody = wrapFlowBodyWithReturn(Code, retType);
 
         Code = header +
             "#if defined(_WIN32)\n"
@@ -188,7 +422,7 @@ private://today i have to do something about fly compilation
             "extern \"C\" FLOW_FN_EXPORT void " + FuncName +
             "(ManagerVariable* Local = nullptr, ManagerVariable* Global = nullptr) {\n" +
             "if (Local != nullptr) {\n" +
-            Code +
+            wrappedBody +
             "\n     }" +
             "\n}";
     }
@@ -205,16 +439,33 @@ public:
         ImportDataS.clear();
     }
 
-    void FnCompile(uint8_t mode = 1) {
-        ///above Local And Global Varaible needs to be declaread to curretly execute the function soo i need to make some changes in function rather then doing it with problem
-        parseImport();
+    void FnCompile(
+        uint8_t mode = 1,
+        const std::vector<std::string>& globalIncludes = {},
+        const std::unordered_map<std::string, std::vector<std::string>>& includeGroups = {},
+        const std::string& projectDir = "",
+        bool includeEntireProject = false
+    ) {
+        (void)mode;
+        CompileError.clear();
+        parseImport(globalIncludes, includeGroups, projectDir, includeEntireProject);
+        if (auto hook = getBangExpandHook()) {
+            hook(Code, ResolvedIncludes, scopeId, Priority, CompileError);
+        }
         parseFn();
         convertFn();
     }
 
-    void Compile(uint8_t Pmode = 1, uint8_t FNmode = 0) {
-        //ParaCompile(Pmode); never use this in code, make it smart
-        FnCompile(FNmode);
+    void Compile(
+        uint8_t Pmode = 1,
+        uint8_t FNmode = 0,
+        const std::vector<std::string>& globalIncludes = {},
+        const std::unordered_map<std::string, std::vector<std::string>>& includeGroups = {},
+        const std::string& projectDir = "",
+        bool includeEntireProject = false
+    ) {
+        (void)Pmode;
+        FnCompile(FNmode, globalIncludes, includeGroups, projectDir, includeEntireProject);
     }
 
 private:

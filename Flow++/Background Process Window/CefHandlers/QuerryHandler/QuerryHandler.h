@@ -7,6 +7,8 @@
 #include <cstring>
 #include <cmath>
 #include <fstream>
+#include <mutex>
+#include <thread>
 
 #include "include/cef_resource_handler.h"
 #include "include/cef_response.h"
@@ -21,6 +23,12 @@
 
 extern DataManager DM;
 void flowHandleWindowCommand(const std::string& cmd, std::string& responseOut);
+std::string flowHandleBrowseDialog(const std::string& mode);
+
+inline std::mutex& getFlowDmMutex() {
+	static std::mutex mtx;
+	return mtx;
+}
 
 class NanoQueryHandler : public CefResourceHandler {
 private:
@@ -30,8 +38,6 @@ private:
 	IMPLEMENT_REFCOUNTING(NanoQueryHandler);
 public:
 	inline bool Open(CefRefPtr<CefRequest> request, bool& handel_request, CefRefPtr<CefCallback> callback) {
-		handel_request = true;
-
 		std::string url = request->GetURL();
 		CefURLParts parts;
 		CefParseURL(url, parts);
@@ -41,27 +47,64 @@ public:
 		if (call == "win") {
 			std::string cmd = ExtractPhrase(querry, "CMD=");
 			flowHandleWindowCommand(cmd, response_data_);
-			callback->Continue();
+			handel_request = true;
+			return true;
+		}
+		if (call == "browse") {
+			std::string mode = ExtractPhrase(querry, "Mode=");
+			handel_request = false;
+			CefRefPtr<NanoQueryHandler> self(this);
+			std::thread([self, mode, callback]() {
+				self->response_data_ = flowHandleBrowseDialog(mode);
+				callback->Continue();
+			}).detach();
+			return true;
+		}
+
+		if (call == "logs") {
+			try {
+				DM.Manage(querry, response_data_);
+			} catch (const std::exception& e) {
+				response_data_ = "C++ Error: " + std::string(e.what());
+			}
+			handel_request = true;
+			return true;
+		}
+
+		if (call == "proj" || call == "iFunc" || call == "Func" || call == "sFunc" || call == "cNode" || call == "lineExec") {
+			handel_request = false;
+			CefRefPtr<NanoQueryHandler> self(this);
+			std::thread([self, querry, callback]() mutable {
+				try {
+					std::lock_guard<std::mutex> lock(getFlowDmMutex());
+					DM.Manage(querry, self->response_data_);
+				} catch (const std::exception& e) {
+					self->response_data_ = "C++ Error: " + std::string(e.what());
+				}
+				callback->Continue();
+			}).detach();
 			return true;
 		}
 
 		try {
+			std::lock_guard<std::mutex> lock(getFlowDmMutex());
 			DM.Manage(querry, response_data_);
 		}
 		catch (const std::exception& e) {
 			response_data_ = "C++ Error: " + std::string(e.what());
 		}
 
-		callback->Continue();
+		handel_request = true;
 		return true;
 	}
 
 	inline void GetResponseHeaders(CefRefPtr<CefResponse> response,
 		int64_t& response_length,
 		CefString& redirectURL) {
-		response->SetMimeType("text/html");
+		response->SetMimeType("application/json");
 		response->SetStatus(200);
 		response->SetHeaderByName("Access-Control-Allow-Origin", "*", true);
+		response->SetHeaderByName("Cache-Control", "no-store, no-cache, must-revalidate", true);
 		response_length = response_data_.length();
 	}
 

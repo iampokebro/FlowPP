@@ -8,41 +8,65 @@
 struct FunctionData {
     std::string Name = "";
     std::string Type = "";
-    std::string Access = "";//private or publib
+    std::string Access = "";//private or public
     std::vector<std::array<std::string, 3>> Parameter = {{"type", "name", "mutable"}};
     std::string Description = "";
+    std::string Header = "";
+    std::string HeaderKey = "";
+    bool Loaded = false;
 };
+
+inline std::string jsonEscapeAst(const std::string& s) {
+    std::string out;
+    out.reserve(s.size() + 8);
+    for (unsigned char c : s) {
+        switch (c) {
+        case '"':  out += "\\\""; break;
+        case '\\': out += "\\\\"; break;
+        case '\n': out += "\\n"; break;
+        case '\r': out += "\\r"; break;
+        case '\t': out += "\\t"; break;
+        default:
+            if (c < 0x20) out += ' ';
+            else out += static_cast<char>(c);
+            break;
+        }
+    }
+    return out;
+}
 
 inline void FunctionJson(FunctionData& FD, std::string& SaveFile) {
 
     std::filesystem::path filePath(SaveFile);
-    if (filePath.has_parent_path() && !std::filesystem::exists(filePath.parent_path()) ) {
+    if (filePath.has_parent_path() && !std::filesystem::exists(filePath.parent_path())) {
         std::filesystem::create_directories(filePath.parent_path());
     }
 
     std::ofstream file(SaveFile, std::ios::app);
 
-
     file << ",{\n";
-    file << "Kind : Function,\n";
-    file << "Name : " << FD.Name << ",\n";
-    file << "Type : " << FD.Type << ",\n";
-    file << "Access : " << FD.Access << ",\n";
-    file << "Parameter : [" << "\n";
+    file << "\"Kind\":\"Function\",\n";
+    file << "\"Name\":\"" << jsonEscapeAst(FD.Name) << "\",\n";
+    file << "\"Type\":\"" << jsonEscapeAst(FD.Type) << "\",\n";
+    file << "\"Access\":\"" << jsonEscapeAst(FD.Access) << "\",\n";
+    file << "\"Parameter\":[\n";
 
     for (unsigned int i = 0; i < FD.Parameter.size(); i++) {
         std::array<std::string, 3>& Var = FD.Parameter[i];
 
         file << "{\n";
-        file << "   Type : " << Var[0] << ",\n";
-        file << "   Name : " << Var[1] << ",\n";
-        file << "   Constant  : " << Var[2] << "\n";
+        file << "   \"Type\":\"" << jsonEscapeAst(Var[0]) << "\",\n";
+        file << "   \"Name\":\"" << jsonEscapeAst(Var[1]) << "\",\n";
+        file << "   \"Constant\":\"" << jsonEscapeAst(Var[2]) << "\"\n";
         if (i == FD.Parameter.size() - 1) file << "}\n";
         else file << "},\n";
     }
 
     file << "],\n";
-    file << "Description : " << FD.Description << "\n";
+    file << "\"Header\":\"" << jsonEscapeAst(FD.Header) << "\",\n";
+    file << "\"HeaderKey\":\"" << jsonEscapeAst(FD.HeaderKey) << "\",\n";
+    file << "\"Loaded\":" << (FD.Loaded ? "true" : "false") << ",\n";
+    file << "\"Description\":\"" << jsonEscapeAst(FD.Description) << "\"\n";
     file << "}\n";
     file.close();
 }
@@ -68,13 +92,15 @@ inline void FileRemoveComma(std::string& SaveFile) {
     if (!File.is_open()) {
         std::cout << "!Modify File, Comma Remove, Abstract Loader : " << SaveFile << "\n";
     }
-    File << buf;
+    File << "[" << buf << "]";
     File.close();
 }
 
 inline void FileClean(std::string& FileName) {
-    if (!std::filesystem::exists(FileName)) return;
+    std::filesystem::path filePath(FileName);
+    if (filePath.has_parent_path() && !std::filesystem::exists(filePath.parent_path())) {
+        std::filesystem::create_directories(filePath.parent_path());
+    }
     std::ofstream file(FileName, std::ios::trunc);
     file.close();
-    return;
 }

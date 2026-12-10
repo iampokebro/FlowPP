@@ -8,6 +8,7 @@ import {
     nextCycleId,
     readInputPinValue
 } from '../flowEngine.js';
+import { logToConsole } from '../consoleDock.js';
 
 function escapeHtml(str) {
     return String(str ?? '')
@@ -20,7 +21,12 @@ function escapeHtml(str) {
 export function buildFunctionCallNode(fnMeta) {
     const returnType = fnMeta.Type || 'void';
     const fnName = fnMeta.Name || 'Unnamed';
-    const params = Array.isArray(fnMeta.Parameter) ? fnMeta.Parameter : [];
+    const spaceName = fnMeta.__space || (fnMeta.__isCustomCodeFunc ? 'Custom' : 'Global');
+    const params = Array.isArray(fnMeta.Parameter)
+        ? fnMeta.Parameter.map((p, idx) => Array.isArray(p)
+            ? { Type: p[0] || 'auto', Name: p[1] || `arg${idx}` }
+            : p)
+        : [];
 
     const nodeEl = document.createElement('div');
     const nodeId = generateNodeId('func');
@@ -132,14 +138,17 @@ export function buildFunctionCallNode(fnMeta) {
             responseBox.style.color = '#fbbf24';
             responseBox.textContent = `Running (${threadId})...`;
 
-            const url = `app://func?Call=Func&para=${encodeURIComponent(paraString)}&type=${encodeURIComponent(typeString)}&FName=${encodeURIComponent(fnName)}`;
+            const codeNodeParam = fnMeta.CodeNode ? `&CodeNode=${encodeURIComponent(fnMeta.CodeNode)}` : '';
+            const url = `app://func?Call=Func&Space=${encodeURIComponent(spaceName)}${codeNodeParam}&para=${encodeURIComponent(paraString)}&type=${encodeURIComponent(typeString)}&FName=${encodeURIComponent(fnName)}`;
             const res = await fetch(url);
             const text = (await res.text()).trim();
             const elapsed = (performance.now() - t0).toFixed(2);
             if (signal && isCycleStopped(cycleId, runEpoch)) return false;
 
             timingEl.textContent = `⏱ C#${cycleId} • ${elapsed} ms`;
-            if (res.ok) {
+            const isExecErr = !res.ok || text.startsWith('JIT Builtin Compile Error:') || text.startsWith('Function not found:') || text.startsWith('Custom function not found:');
+            if (!isExecErr) {
+                fnMeta.Loaded = true;
                 returnSnapshot = text;
                 if (returnOutPin) returnOutPin.dataset.storedValue = returnSnapshot;
                 returnBadge.textContent = returnSnapshot !== '' ? `Ret: ${returnSnapshot}` : 'Ret: void';
@@ -160,11 +169,13 @@ export function buildFunctionCallNode(fnMeta) {
 
             responseBox.style.color = '#f87171';
             responseBox.textContent = text || 'Failed';
+            logToConsole(`${fnName}: ${text || 'Failed'}`, true);
             return false;
         } catch (err) {
             timingEl.textContent = `⏱ Failed in ${(performance.now() - t0).toFixed(2)} ms`;
             responseBox.style.color = '#f87171';
             responseBox.textContent = `Error: ${err.message}`;
+            logToConsole(`${fnName} Error: ${err.message}`, true);
             return false;
         } finally {
             endWork(workToken);

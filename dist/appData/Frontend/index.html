@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Flow++ Node Editor</title>
-    <link rel="stylesheet" href="style.css?v=6">
+    <title>Flow++ Beta 1.0</title>
+    <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 
@@ -11,15 +11,41 @@
     <header class="titlebar" id="titlebarDrag">
         <div class="titlebar-left">
             <div class="brand">FLOW<span>++</span></div>
-            <div class="divider"></div>
-            <button type="button" class="btn-search-trigger" id="openSearchBtn">
-                Search <kbd>Space</kbd>
-            </button>
-            <div class="divider"></div>
-            <div class="zoom-controls" title="Scroll to zoom • Ctrl+0 to reset">
-                <button type="button" class="btn-zoom" id="zoomOutBtn" title="Zoom Out">−</button>
-                <span class="zoom-label" id="zoomLabel" title="Reset Zoom (100%)">100%</span>
-                <button type="button" class="btn-zoom" id="zoomInBtn" title="Zoom In">+</button>
+            <nav class="menubar" id="topMenubar">
+                <div class="menu-item-wrap">
+                    <button type="button" class="menu-trigger" data-menu="file">File</button>
+                    <div class="menu-dropdown hidden" data-dropdown="file">
+                        <button type="button" class="menu-dropdown-item" data-action="file-new">New Workspace</button>
+                        <button type="button" class="menu-dropdown-item" data-action="file-save">Save Config</button>
+                        <div class="menu-sep"></div>
+                        <button type="button" class="menu-dropdown-item" data-action="file-exit">Exit</button>
+                    </div>
+                </div>
+                <div class="menu-item-wrap">
+                    <button type="button" class="menu-trigger" data-menu="edit">Edit</button>
+                    <div class="menu-dropdown hidden" data-dropdown="edit">
+                        <button type="button" class="menu-dropdown-item" data-action="edit-search">Search Nodes <kbd>Space</kbd></button>
+                        <button type="button" class="menu-dropdown-item" data-action="edit-del-wire">Delete Selected Wire</button>
+                        <button type="button" class="menu-dropdown-item" data-action="edit-reset-zoom">Reset Zoom <kbd>Ctrl+0</kbd></button>
+                    </div>
+                </div>
+                <div class="menu-item-wrap">
+                    <button type="button" class="menu-trigger" data-menu="project">Project</button>
+                    <div class="menu-dropdown hidden" data-dropdown="project">
+                        <button type="button" class="menu-dropdown-item" data-action="proj-properties">Properties...</button>
+                        <button type="button" class="menu-dropdown-item" data-action="proj-reload-libs">Reload Built-in Libs</button>
+                    </div>
+                </div>
+            </nav>
+            <div class="scope-ribbon-pill" id="globalScopePill" title="Global Scope Level (Scope++ / Scope--, min 0)">
+                <span class="scope-ribbon-label">Scope</span>
+                <button type="button" class="scope-step-btn" id="scopeDecBtn" title="Scope-- (min 0)">−</button>
+                <input type="number" id="globalScopeInput" class="scope-ribbon-input" value="1" min="0" step="1">
+                <button type="button" class="scope-step-btn" id="scopeIncBtn" title="Scope++">+</button>
+            </div>
+            <div class="lib-progress-pill hidden" id="topLibProgressPill" title="Built-in Libraries -> ManagerBase (Global) Status">
+                <span class="flow-spinner hidden" id="topLibSpinner"></span>
+                <span class="lib-progress-text" id="topLibProgressText"></span>
             </div>
         </div>
         <div class="titlebar-right">
@@ -38,10 +64,14 @@
         </div>
     </header>
 
-    <!-- Open Spatial Workspace -->
-    <div class="viewport" id="viewport">
-        <div class="world-canvas" id="worldCanvas"></div>
-    </div>
+    <!-- Main IDE Workspace + Resizable Bottom Console -->
+    <main class="workspace-shell">
+        <div class="viewport" id="viewport">
+            <div class="world-canvas" id="worldCanvas"></div>
+        </div>
+        <section class="console-dock" id="consoleDock"></section>
+        <button type="button" class="console-show-btn hidden" id="consoleFloatingShowBtn" title="Show Console (Ctrl+`)">▴ Console</button>
+    </main>
 
     <!-- Spacebar Search Palette -->
     <div class="search-overlay hidden" id="searchOverlay">
@@ -60,6 +90,6 @@
         </div>
     </div>
 
-    <script type="module" src="./js/main.js?v=6"></script>
+    <script type="module" src="./js/main.js?v=16"></script>
 </body>
 </html>

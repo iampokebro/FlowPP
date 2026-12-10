@@ -53,6 +53,18 @@ public:
             };
     }
 
+    void RegisterDynamic(const std::string& FuncName, Function invoker) {
+        _Handler[FuncName] = std::move(invoker);
+    }
+
+    void Unregister(const std::string& FuncName) {
+        _Handler.erase(FuncName);
+    }
+
+    bool contains(const std::string& FuncName) const {
+        return _Handler.find(FuncName) != _Handler.end();
+    }
+
     template<typename RetType>
     RetType Execute(const std::string& FuncName, const std::vector<std::any>& args) {
         auto it = _Handler.find(FuncName);

@@ -175,6 +175,7 @@ uuid.lib;libclang.lib</AdditionalDependencies>
   <ItemGroup>
     <ClInclude Include="Backend\DataManager.h" />
     <ClInclude Include="Backend\DefinationMaster.h" />
+    <ClInclude Include="Backend\PlatformLogs.h" />
     <ClInclude Include="Backend\PlatformPaths.h" />
     <ClInclude Include="Backend\Functionlity\FlyCompiler\FlyClangJIT.h" />
     <ClInclude Include="Backend\Global Handlers\HandlerMasterFunction.h" />

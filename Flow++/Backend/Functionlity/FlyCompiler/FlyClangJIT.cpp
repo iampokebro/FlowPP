@@ -41,7 +41,6 @@ extern "C" {
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Frontend/CompilerInvocation.h"
 #include "clang/Frontend/FrontendOptions.h"
-#include "clang/Frontend/TextDiagnosticPrinter.h"
 #include "clang/Lex/PreprocessorOptions.h"
 
 #include "llvm/ExecutionEngine/Orc/AbsoluteSymbols.h"
@@ -56,12 +55,15 @@ extern "C" {
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <typeinfo>
+#include <unordered_set>
 #include <vector>
 
 #if defined(_WIN32)
@@ -96,6 +98,8 @@ struct FlyJitContext {
     std::unique_ptr<llvm::orc::LLJIT> jit;
     std::string resourceDir;
     std::vector<std::string> systemIncludeDirs;
+    std::vector<std::string> userIncludeDirs;
+    std::unordered_set<std::string> loadedLibraries;
     std::mutex mtx;
 };
 
@@ -211,6 +215,21 @@ std::vector<std::string> discoverWindowsSystemIncludes() {
         }
     }
 
+    // 4. Add MinGW / MSYS2 include roots as fallback when MSVC/Kits are absent
+    if (dirs.empty()) {
+        const fs::path mingwRoots[] = {
+            "C:/msys64/ucrt64/include",
+            "C:/msys64/mingw64/include",
+            "C:/mingw64/include",
+            "C:/MinGW/include"
+        };
+        for (const auto& mg : mingwRoots) {
+            if (fs::is_directory(mg, ec)) {
+                dirs.push_back(mg.generic_string());
+            }
+        }
+    }
+
     return dirs;
 }
 #endif
@@ -230,6 +249,9 @@ FLY_JIT_API FlyJitHandle FlyJit_Create(const char* resourceDir, char* errBuf, si
 
     auto ctx = std::make_unique<FlyJitContext>();
     ctx->jit = std::move(*jitExp);
+    ctx->jit->getExecutionSession().setErrorReporter([](llvm::Error err) {
+        llvm::consumeError(std::move(err));
+    });
     if (resourceDir && resourceDir[0] != '\0') {
         ctx->resourceDir = resourceDir;
     }
@@ -272,6 +294,7 @@ FLY_JIT_API FlyJitHandle FlyJit_Create(const char* resourceDir, char* errBuf, si
     addSym("??3@YAXPEAX_K@Z", reinterpret_cast<void*>(static_cast<void(*)(void*, size_t)>(&::operator delete)));
     addSym("??_V@YAXPEAX@Z", reinterpret_cast<void*>(static_cast<void(*)(void*)>(&::operator delete[])));
     addSym("??_V@YAXPEAX_K@Z", reinterpret_cast<void*>(static_cast<void(*)(void*, size_t)>(&::operator delete[])));
+    addSym("??_7type_info@@6B@", *reinterpret_cast<void* const*>(&typeid(int)));
     if (auto err = ctx->jit->getMainJITDylib().define(llvm::orc::absoluteSymbols(std::move(runtimeSyms)))) {
         llvm::consumeError(std::move(err));
     }
@@ -286,31 +309,94 @@ FLY_JIT_API void FlyJit_Destroy(FlyJitHandle handle) {
     delete static_cast<FlyJitContext*>(handle);
 }
 
-FLY_JIT_API void* FlyJit_CompileAndLookup(
-    FlyJitHandle handle,
+FLY_JIT_API void FlyJit_SetIncludeDirs(FlyJitHandle handle, const char* dirsJoined) {
+    if (!handle) return;
+    auto* ctx = static_cast<FlyJitContext*>(handle);
+    std::lock_guard<std::mutex> lock(ctx->mtx);
+    ctx->userIncludeDirs.clear();
+    if (!dirsJoined || dirsJoined[0] == '\0') return;
+
+    std::string raw(dirsJoined);
+    for (size_t i = 0; i < raw.size();) {
+        size_t next = raw.find('|', i);
+        std::string entry = (next == std::string::npos) ? raw.substr(i) : raw.substr(i, next - i);
+        if (!entry.empty()) {
+            ctx->userIncludeDirs.push_back(entry);
+        }
+        if (next == std::string::npos) break;
+        i = next + 1;
+    }
+}
+
+FLY_JIT_API int FlyJit_AddLibraryFile(FlyJitHandle handle, const char* libPath, char* errBuf, size_t errBufSize) {
+    if (!handle || !libPath || libPath[0] == '\0') {
+        writeError(errBuf, errBufSize, "Invalid library path");
+        return 0;
+    }
+    auto* ctx = static_cast<FlyJitContext*>(handle);
+    std::lock_guard<std::mutex> lock(ctx->mtx);
+    std::string pathStr(libPath);
+    if (!ctx->loadedLibraries.insert(pathStr).second) {
+        return 1;
+    }
+
+    std::string ext = std::filesystem::path(pathStr).extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (ext == ".dll" || ext == ".so" || ext == ".dylib") {
+        auto genExp = llvm::orc::DynamicLibrarySearchGenerator::Load(
+            pathStr.c_str(), ctx->jit->getDataLayout().getGlobalPrefix());
+        if (!genExp) {
+            writeError(errBuf, errBufSize, llvm::toString(genExp.takeError()));
+            return 0;
+        }
+        ctx->jit->getMainJITDylib().addGenerator(std::move(*genExp));
+        return 1;
+    }
+
+    auto genExp = llvm::orc::StaticLibraryDefinitionGenerator::Load(
+        ctx->jit->getObjLinkingLayer(), pathStr.c_str());
+    if (!genExp) {
+        writeError(errBuf, errBufSize, llvm::toString(genExp.takeError()));
+        return 0;
+    }
+    ctx->jit->getMainJITDylib().addGenerator(std::move(*genExp));
+    return 1;
+}
+
+class SilentBufferDiagConsumer : public clang::DiagnosticConsumer {
+public:
+    explicit SilentBufferDiagConsumer(std::string& out) : m_out(out) {}
+    void HandleDiagnostic(clang::DiagnosticsEngine::Level diagLevel, const clang::Diagnostic& info) override {
+        DiagnosticConsumer::HandleDiagnostic(diagLevel, info);
+        if (diagLevel < clang::DiagnosticsEngine::Error) return;
+        llvm::SmallString<256> msg;
+        info.FormatDiagnostic(msg);
+        if (!msg.empty()) {
+            m_out.append(msg.data(), msg.size());
+            m_out.push_back('\n');
+        }
+    }
+private:
+    std::string& m_out;
+};
+
+static llvm::orc::JITDylib* compileUnitIntoDylib(
+    FlyJitContext* ctx,
     const char* unitId,
     const char* code,
-    const char* symbolName,
     char* errBuf,
     size_t errBufSize
 ) {
-    if (!handle || !code || !symbolName || symbolName[0] == '\0') {
-        writeError(errBuf, errBufSize, "Invalid arguments to FlyJit_CompileAndLookup");
-        return nullptr;
-    }
-
-    auto* ctx = static_cast<FlyJitContext*>(handle);
-    std::lock_guard<std::mutex> lock(ctx->mtx);
-
     std::string diagOutput;
-    llvm::raw_string_ostream diagStream(diagOutput);
 
     clang::DiagnosticOptions diagOpts;
-    auto* diagPrinter = new clang::TextDiagnosticPrinter(diagStream, diagOpts);
+    diagOpts.IgnoreWarnings = true;
+    auto* diagConsumer = new SilentBufferDiagConsumer(diagOutput);
     llvm::IntrusiveRefCntPtr<clang::DiagnosticIDs> diagID(new clang::DiagnosticIDs());
     llvm::IntrusiveRefCntPtr<clang::DiagnosticsEngine> diags(
-        new clang::DiagnosticsEngine(diagID, diagOpts, diagPrinter, true)
+        new clang::DiagnosticsEngine(diagID, diagOpts, diagConsumer, true)
     );
+    diags->setIgnoreAllWarnings(true);
 
     auto realFS = llvm::vfs::getRealFileSystem();
     llvm::SmallString<256> virtPath;
@@ -323,6 +409,7 @@ FLY_JIT_API void* FlyJit_CompileAndLookup(
     std::vector<const char*> args;
     args.push_back("clang++");
     args.push_back("-std=c++23");
+    args.push_back("-w");
     args.push_back("-O2");
     args.push_back("-DFLOW_SMART_FUNC_DLL");
 #if defined(_WIN32)
@@ -332,6 +419,10 @@ FLY_JIT_API void* FlyJit_CompileAndLookup(
     if (!ctx->resourceDir.empty()) {
         args.push_back("-resource-dir");
         args.push_back(ctx->resourceDir.c_str());
+    }
+    for (const auto& uDir : ctx->userIncludeDirs) {
+        args.push_back("-I");
+        args.push_back(uDir.c_str());
     }
     for (const auto& incDir : ctx->systemIncludeDirs) {
         args.push_back("-isystem");
@@ -351,7 +442,6 @@ FLY_JIT_API void* FlyJit_CompileAndLookup(
 
     std::unique_ptr<clang::CompilerInvocation> inv = clang::createInvocation(args, invOpts);
     if (!inv) {
-        diagStream.flush();
         writeError(errBuf, errBufSize, diagOutput.empty() ? "Failed to create Clang invocation" : diagOutput);
         return nullptr;
     }
@@ -365,19 +455,17 @@ FLY_JIT_API void* FlyJit_CompileAndLookup(
     auto llvmCtx = std::make_unique<llvm::LLVMContext>();
     clang::EmitLLVMOnlyAction action(llvmCtx.get());
     if (!ci.ExecuteAction(action)) {
-        diagStream.flush();
         writeError(errBuf, errBufSize, diagOutput.empty() ? "Clang compilation failed" : diagOutput);
         return nullptr;
     }
 
     std::unique_ptr<llvm::Module> mod = action.takeModule();
     if (!mod) {
-        diagStream.flush();
         writeError(errBuf, errBufSize, diagOutput.empty() ? "Clang produced no LLVM module" : diagOutput);
         return nullptr;
     }
 
-    std::string jdName = std::string("fly_fn_") + (unitId && unitId[0] ? unitId : symbolName);
+    std::string jdName = std::string("fly_fn_") + ((unitId && unitId[0]) ? unitId : "unit");
     if (auto* existingJD = ctx->jit->getJITDylibByName(jdName)) {
         if (auto err = ctx->jit->getExecutionSession().removeJITDylib(*existingJD)) {
             writeError(errBuf, errBufSize, llvm::toString(std::move(err)));
@@ -409,7 +497,75 @@ FLY_JIT_API void* FlyJit_CompileAndLookup(
         return nullptr;
     }
 
-    auto symExp = ctx->jit->lookup(jd, symbolName);
+    writeError(errBuf, errBufSize, "");
+    return &jd;
+}
+
+FLY_JIT_API int FlyJit_CompileUnit(
+    FlyJitHandle handle,
+    const char* unitId,
+    const char* code,
+    char* errBuf,
+    size_t errBufSize
+) {
+    if (!handle || !unitId || !code) {
+        writeError(errBuf, errBufSize, "Invalid arguments to FlyJit_CompileUnit");
+        return 0;
+    }
+    auto* ctx = static_cast<FlyJitContext*>(handle);
+    std::lock_guard<std::mutex> lock(ctx->mtx);
+    return compileUnitIntoDylib(ctx, unitId, code, errBuf, errBufSize) ? 1 : 0;
+}
+
+FLY_JIT_API void* FlyJit_LookupSymbol(
+    FlyJitHandle handle,
+    const char* unitId,
+    const char* symbolName,
+    char* errBuf,
+    size_t errBufSize
+) {
+    if (!handle || !unitId || !symbolName) {
+        writeError(errBuf, errBufSize, "Invalid arguments to FlyJit_LookupSymbol");
+        return nullptr;
+    }
+    auto* ctx = static_cast<FlyJitContext*>(handle);
+    std::lock_guard<std::mutex> lock(ctx->mtx);
+    std::string jdName = std::string("fly_fn_") + unitId;
+    auto* jd = ctx->jit->getJITDylibByName(jdName);
+    if (!jd) {
+        writeError(errBuf, errBufSize, "JITDylib not found: " + jdName);
+        return nullptr;
+    }
+    auto symExp = ctx->jit->lookup(*jd, symbolName);
+    if (!symExp) {
+        writeError(errBuf, errBufSize, llvm::toString(symExp.takeError()));
+        return nullptr;
+    }
+    writeError(errBuf, errBufSize, "");
+    return symExp->toPtr<void*>();
+}
+
+FLY_JIT_API void* FlyJit_CompileAndLookup(
+    FlyJitHandle handle,
+    const char* unitId,
+    const char* code,
+    const char* symbolName,
+    char* errBuf,
+    size_t errBufSize
+) {
+    if (!handle || !code || !symbolName) {
+        writeError(errBuf, errBufSize, "Invalid arguments to FlyJit_CompileAndLookup");
+        return nullptr;
+    }
+
+    auto* ctx = static_cast<FlyJitContext*>(handle);
+    std::lock_guard<std::mutex> lock(ctx->mtx);
+
+    const char* effectiveUnit = (unitId && unitId[0]) ? unitId : symbolName;
+    auto* jd = compileUnitIntoDylib(ctx, effectiveUnit, code, errBuf, errBufSize);
+    if (!jd) return nullptr;
+
+    auto symExp = ctx->jit->lookup(*jd, symbolName);
     if (!symExp) {
         writeError(errBuf, errBufSize, llvm::toString(symExp.takeError()));
         return nullptr;

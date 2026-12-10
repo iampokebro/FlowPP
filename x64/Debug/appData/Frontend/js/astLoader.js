@@ -29,9 +29,11 @@ export function parseASTText(rawText) {
 }
 
 export async function loadASTData(fileName = 'Base.json') {
+    const bust = `t=${Date.now()}`;
     const candidatePaths = [
-        `../Backend/AST/${fileName}`,
-        `app://local/Backend/AST/${fileName}`
+        `app://func?Call=proj&CMD=getAST&${bust}`,
+        `../Backend/AST/${fileName}?${bust}`,
+        `app://local/Backend/AST/${fileName}?${bust}`
     ];
 
     for (const path of candidatePaths) {
@@ -39,13 +41,16 @@ export async function loadASTData(fileName = 'Base.json') {
             const res = await fetch(path);
             if (res.ok) {
                 const text = await res.text();
-                return parseASTText(text);
+                const parsed = parseASTText(text);
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    return parsed;
+                }
             }
         } catch (err) {
             console.warn(`Failed to load AST from ${path}:`, err);
         }
     }
 
-    console.error(`Could not load ${fileName} from C:\\Users\\as885\\Desktop\\CEF\\Flow++\\x64\\Debug\\appData\\Backend\\AST`);
+    console.error(`Could not load ${fileName} from backend or AST folder`);
     return [];
 }

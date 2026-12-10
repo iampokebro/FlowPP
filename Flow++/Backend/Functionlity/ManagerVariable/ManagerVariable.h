@@ -23,6 +23,7 @@ struct ManagerVariableOps {
     void (*setVar)(void* ctx, const char* name, const Var* val);
     bool (*getVar)(void* ctx, const char* name, Var* outVal);
     void (*delVar)(void* ctx, const char* name);
+    void (*onWarning)(const char* msg);
 };
 
 struct ManagerVariableBridge {
@@ -32,7 +33,12 @@ struct ManagerVariableBridge {
 
 #ifdef FLOW_SMART_FUNC_DLL
 
+#include <cstdlib>
+#include <iostream>
 #include <string>
+
+template<typename MV>
+struct FlowVarRef;
 
 // DLL-side ABI-safe proxy matching ManagerVariableBridge layout exactly.
 struct ManagerVariable {
@@ -131,6 +137,15 @@ struct ManagerVariable {
     void delVar(const std::string& name) {
         delVar(name.c_str());
     }
+
+    void warn(const char* msg) const {
+        if (ops && ops->onWarning && msg) {
+            ops->onWarning(msg);
+        }
+    }
+
+    FlowVarRef<ManagerVariable> var(const char* name);
+    FlowVarRef<ManagerVariable> var(const std::string& name);
 };
 
 static_assert(sizeof(ManagerVariable) == sizeof(ManagerVariableBridge), "DLL ManagerVariable must match ManagerVariableBridge");
@@ -138,7 +153,9 @@ static_assert(std::is_standard_layout_v<ManagerVariable>, "DLL ManagerVariable m
 
 #else
 
+#include <cstdlib>
 #include <iostream>
+#include <mutex>
 #include <unordered_map>
 #include <string>
 #include <any>
@@ -146,6 +163,9 @@ static_assert(std::is_standard_layout_v<ManagerVariable>, "DLL ManagerVariable m
 #include <cstdio>
 #include <memory>
 #include <future>
+
+template<typename MV>
+struct FlowVarRef;
 
 struct ManagerVariableR {
     std::string Root = "Root";
@@ -155,12 +175,47 @@ struct ManagerVariableR {
 struct ManagerVariable {
 public:
 
+    mutable std::recursive_mutex mtx;
     std::unordered_map<std::string, Var> Handler;
     std::unordered_map<std::string, std::string> stringStorage;
     bool global = false;
-    uint16_t scopeId = 0;
+    uint16_t scopeId = 1;
 
     std::string Root = "Return";
+
+    ManagerVariable() = default;
+    ManagerVariable(const ManagerVariable& other) {
+        std::lock_guard<std::recursive_mutex> lk(other.mtx);
+        Handler = other.Handler;
+        stringStorage = other.stringStorage;
+        global = other.global;
+        scopeId = other.scopeId;
+        Root = other.Root;
+        for (auto& [k, v] : Handler) {
+            if (v.type == static_cast<uint8_t>(VarIds::String)) {
+                auto sIt = stringStorage.find(k);
+                v.String = (sIt != stringStorage.end()) ? sIt->second.c_str() : "";
+            }
+        }
+    }
+    ManagerVariable& operator=(const ManagerVariable& other) {
+        if (this == &other) return *this;
+        std::unique_lock<std::recursive_mutex> lk1(mtx, std::defer_lock);
+        std::unique_lock<std::recursive_mutex> lk2(other.mtx, std::defer_lock);
+        std::lock(lk1, lk2);
+        Handler = other.Handler;
+        stringStorage = other.stringStorage;
+        global = other.global;
+        scopeId = other.scopeId;
+        Root = other.Root;
+        for (auto& [k, v] : Handler) {
+            if (v.type == static_cast<uint8_t>(VarIds::String)) {
+                auto sIt = stringStorage.find(k);
+                v.String = (sIt != stringStorage.end()) ? sIt->second.c_str() : "";
+            }
+        }
+        return *this;
+    }
 
 private:
     void storeString(const std::string& name, Var& v, const char* val) {
@@ -171,26 +226,28 @@ private:
 
 public:
     void clear() {
+        std::lock_guard<std::recursive_mutex> lk(mtx);
         Handler.clear();
         stringStorage.clear();
         Root = "Return";
     }
 
     void setC(std::string Name) {
+        std::lock_guard<std::recursive_mutex> lk(mtx);
         Root = std::move(Name);
     }
 
     template<typename T>
     void operator=(T val){
-        
+        std::lock_guard<std::recursive_mutex> lk(mtx);
         if (Handler.find(Root) == Handler.end()) {
-            std::cerr << "No Variable Exisit " << Root << "\n";
+            std::cerr << "[Flow Safety] No Variable Exists: " << Root << "\n";
             return;
         }
 
         Var &V = Handler[Root];
         if (V.constant) {
-            std::cout << "Constant Variable " << Root << "\n";
+            std::cerr << "[Flow Safety] Blocked write to locked variable: $" << Root << "\n";
             return;
         }
         uint8_t t = V.type;
@@ -212,6 +269,7 @@ public:
 public:
     template<typename Type>
     void createVar(std::string Name = "", Type&& Value = 0, bool constant = false) {
+        std::lock_guard<std::recursive_mutex> lk(mtx);
         if (Name.empty()) {
             std::cout << "Name Empty, InitVar, Normal\n";
             return;
@@ -228,8 +286,6 @@ public:
             storeString(Name, v, v.String);
         }
         Handler[Name] = v;
-
-        std::cout << isVarExisits(Name) << "\n";
     }
     void createVar(std::string Name = "", std::string Type = "", bool constant = false) {
         uint8_t t = getTypeCode(Type);
@@ -242,8 +298,8 @@ public:
     }
 
     bool isVarExisits(std::string Name) {
+        std::lock_guard<std::recursive_mutex> lk(mtx);
         if (Name.empty()) {
-            std::cout << "Name Empty, setVar, Normal\n";
             return false;
         }
         auto it = Handler.find(Name);
@@ -256,27 +312,24 @@ public:
 
     template<typename Type>
     void setVar(std::string Name = "", Type Value = 0) {
+        std::lock_guard<std::recursive_mutex> lk(mtx);
         if (!isVarExisits(Name)) return;
         if (Handler[Name].constant) {
-            std::cout << "Constant Variable " << Name << "\n";
+            std::cerr << "[Flow Safety] Blocked write to locked variable: $" << Name << "\n";
             return;
         }
-
-        if constexpr (std::is_convertible_v<Type, const char*>) {
-            if (Handler[Name].type == static_cast<uint8_t>(VarIds::String)) {
-                storeString(Name, Handler[Name], static_cast<const char*>(Value));
-                return;
-            }
-        }
-        Handler[Name].setVar(Value);
+        Root = std::move(Name);
+        *this = Value;
     }
 
     Var getVar(std::string Name) {
+        std::lock_guard<std::recursive_mutex> lk(mtx);
         if (!isVarExisits(Name)) return {};
         return Handler[Name];
     }
 
     void delVar(std::string Name) {
+        std::lock_guard<std::recursive_mutex> lk(mtx);
         if (!isVarExisits(Name)) return;
 
         Handler.erase(Name);
@@ -358,6 +411,9 @@ private:
     static void thunkDelVar(void* ctx, const char* name) {
         static_cast<ManagerVariable*>(ctx)->delVar(name ? name : "");
     }
+    static void thunkOnWarning(const char* msg) {
+        if (msg && msg[0]) std::cerr << msg << "\n";
+    }
 
     static const ManagerVariableOps& hostOps() {
         static const ManagerVariableOps ops{
@@ -373,15 +429,222 @@ private:
             &thunkIsVarExists,
             &thunkSetVar,
             &thunkGetVar,
-            &thunkDelVar
+            &thunkDelVar,
+            &thunkOnWarning
         };
         return ops;
     }
 
 public:
+    void warn(const char* msg) const {
+        if (msg && msg[0]) std::cerr << msg << "\n";
+    }
+
     ManagerVariableBridge makeBridge() {
         return ManagerVariableBridge{ this, &hostOps() };
     }
+
+    FlowVarRef<ManagerVariable> var(const char* name);
+    FlowVarRef<ManagerVariable> var(const std::string& name);
 };
 
 #endif
+
+template<typename MV>
+struct FlowVarRef {
+    MV* mv = nullptr;
+    const char* name = "";
+
+    FlowVarRef(MV* m, const char* n) : mv(m), name(n ? n : "") {}
+
+    FlowVarRef& operator=(const FlowVarRef& other) {
+        if (this == &other || !mv || !other.mv) return *this;
+        Var ov = other.mv->getVar(other.name);
+        switch (ov.type) {
+        case static_cast<uint8_t>(VarIds::Char):   *this = ov.Char; break;
+        case static_cast<uint8_t>(VarIds::Int):    *this = ov.Int; break;
+        case static_cast<uint8_t>(VarIds::Float):  *this = ov.Float; break;
+        case static_cast<uint8_t>(VarIds::Double): *this = ov.Double; break;
+        case static_cast<uint8_t>(VarIds::Bool):   *this = ov.Bool; break;
+        case static_cast<uint8_t>(VarIds::String): *this = (ov.String ? ov.String : ""); break;
+        default: break;
+        }
+        return *this;
+    }
+
+    template<typename T>
+    FlowVarRef& operator=(const T& val) {
+        if (!mv) return *this;
+        if constexpr (std::is_same_v<std::decay_t<T>, std::string>) {
+            if (!mv->isVarExisits(name)) {
+                mv->createVar(name, val.c_str(), false);
+            } else {
+                mv->setC(name);
+                *mv = val.c_str();
+            }
+        } else if constexpr (std::is_convertible_v<T, const char*>) {
+            const char* cstr = static_cast<const char*>(val);
+            if (!mv->isVarExisits(name)) {
+                mv->createVar(name, cstr ? cstr : "", false);
+            } else {
+                mv->setC(name);
+                *mv = (cstr ? cstr : "");
+            }
+        } else if constexpr (std::is_arithmetic_v<std::decay_t<T>>) {
+            if (!mv->isVarExisits(name)) {
+                mv->createVar(name, val, false);
+            } else {
+                mv->setC(name);
+                *mv = val;
+            }
+        }
+        return *this;
+    }
+
+    template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
+    FlowVarRef& operator+=(T rhs) { *this = (asDouble() + static_cast<double>(rhs)); return *this; }
+    template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
+    FlowVarRef& operator-=(T rhs) { *this = (asDouble() - static_cast<double>(rhs)); return *this; }
+    template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
+    FlowVarRef& operator*=(T rhs) { *this = (asDouble() * static_cast<double>(rhs)); return *this; }
+    template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
+    FlowVarRef& operator/=(T rhs) { *this = (asDouble() / static_cast<double>(rhs)); return *this; }
+
+    long long asInt64() const {
+        if (!mv) return 0;
+        Var v = mv->getVar(name);
+        switch (v.type) {
+        case static_cast<uint8_t>(VarIds::Int):    return static_cast<long long>(v.Int);
+        case static_cast<uint8_t>(VarIds::Float):  return static_cast<long long>(v.Float);
+        case static_cast<uint8_t>(VarIds::Double): return static_cast<long long>(v.Double);
+        case static_cast<uint8_t>(VarIds::Bool):   return v.Bool ? 1LL : 0LL;
+        case static_cast<uint8_t>(VarIds::Char):   return static_cast<long long>(v.Char);
+        case static_cast<uint8_t>(VarIds::String): {
+            if (!v.String || !v.String[0]) return 0LL;
+            char* endPtr = nullptr;
+            long long parsed = std::strtoll(v.String, &endPtr, 10);
+            if (endPtr == v.String || *endPtr != '\0') {
+                if (mv) mv->warn("[Flow Safety] Type mismatch: reading non-numeric string variable as integer");
+            }
+            return parsed;
+        }
+        default: return 0LL;
+        }
+    }
+
+    double asDouble() const {
+        if (!mv) return 0.0;
+        Var v = mv->getVar(name);
+        switch (v.type) {
+        case static_cast<uint8_t>(VarIds::Int):    return static_cast<double>(v.Int);
+        case static_cast<uint8_t>(VarIds::Float):  return static_cast<double>(v.Float);
+        case static_cast<uint8_t>(VarIds::Double): return v.Double;
+        case static_cast<uint8_t>(VarIds::Bool):   return v.Bool ? 1.0 : 0.0;
+        case static_cast<uint8_t>(VarIds::Char):   return static_cast<double>(v.Char);
+        case static_cast<uint8_t>(VarIds::String): {
+            if (!v.String || !v.String[0]) return 0.0;
+            char* endPtr = nullptr;
+            double parsed = std::strtod(v.String, &endPtr);
+            if (endPtr == v.String || *endPtr != '\0') {
+                if (mv) mv->warn("[Flow Safety] Type mismatch: reading non-numeric string variable as double");
+            }
+            return parsed;
+        }
+        default: return 0.0;
+        }
+    }
+
+    std::string asString() const {
+        if (!mv) return {};
+        Var v = mv->getVar(name);
+        switch (v.type) {
+        case static_cast<uint8_t>(VarIds::String): return v.String ? std::string(v.String) : std::string();
+        case static_cast<uint8_t>(VarIds::Char):   return std::string(1, v.Char);
+        case static_cast<uint8_t>(VarIds::Bool):   return v.Bool ? "true" : "false";
+        case static_cast<uint8_t>(VarIds::Int):    return std::to_string(v.Int);
+        case static_cast<uint8_t>(VarIds::Float):  return std::to_string(v.Float);
+        case static_cast<uint8_t>(VarIds::Double): return std::to_string(v.Double);
+        default: return {};
+        }
+    }
+
+    bool asBool() const {
+        if (!mv) return false;
+        Var v = mv->getVar(name);
+        if (v.type == static_cast<uint8_t>(VarIds::Bool)) return v.Bool;
+        if (v.type == static_cast<uint8_t>(VarIds::String)) {
+            return v.String && v.String[0] && std::strcmp(v.String, "false") != 0 && std::strcmp(v.String, "0") != 0;
+        }
+        return asDouble() != 0.0;
+    }
+
+    operator int() const { return static_cast<int>(asInt64()); }
+    operator long() const { return static_cast<long>(asInt64()); }
+    operator long long() const { return asInt64(); }
+    operator float() const { return static_cast<float>(asDouble()); }
+    operator double() const { return asDouble(); }
+    operator bool() const { return asBool(); }
+    operator std::string() const { return asString(); }
+
+    friend double operator+(const FlowVarRef& a, const FlowVarRef& b) { return a.asDouble() + b.asDouble(); }
+    friend double operator-(const FlowVarRef& a, const FlowVarRef& b) { return a.asDouble() - b.asDouble(); }
+    friend double operator*(const FlowVarRef& a, const FlowVarRef& b) { return a.asDouble() * b.asDouble(); }
+    friend double operator/(const FlowVarRef& a, const FlowVarRef& b) { return a.asDouble() / b.asDouble(); }
+    friend long long operator%(const FlowVarRef& a, const FlowVarRef& b) { return a.asInt64() % b.asInt64(); }
+
+    template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
+    friend double operator+(const FlowVarRef& a, T b) { return a.asDouble() + static_cast<double>(b); }
+    template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
+    friend double operator+(T a, const FlowVarRef& b) { return static_cast<double>(a) + b.asDouble(); }
+    template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
+    friend double operator-(const FlowVarRef& a, T b) { return a.asDouble() - static_cast<double>(b); }
+    template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
+    friend double operator-(T a, const FlowVarRef& b) { return static_cast<double>(a) - b.asDouble(); }
+    template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
+    friend double operator*(const FlowVarRef& a, T b) { return a.asDouble() * static_cast<double>(b); }
+    template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
+    friend double operator*(T a, const FlowVarRef& b) { return static_cast<double>(a) * b.asDouble(); }
+    template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
+    friend double operator/(const FlowVarRef& a, T b) { return a.asDouble() / static_cast<double>(b); }
+    template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
+    friend double operator/(T a, const FlowVarRef& b) { return static_cast<double>(a) / b.asDouble(); }
+    template<typename T, std::enable_if_t<std::is_integral_v<T>, int> = 0>
+    friend long long operator%(const FlowVarRef& a, T b) { return a.asInt64() % static_cast<long long>(b); }
+
+    friend bool operator==(const FlowVarRef& a, const FlowVarRef& b) { return a.asDouble() == b.asDouble(); }
+    friend bool operator!=(const FlowVarRef& a, const FlowVarRef& b) { return !(a == b); }
+    friend bool operator<(const FlowVarRef& a, const FlowVarRef& b) { return a.asDouble() < b.asDouble(); }
+    friend bool operator<=(const FlowVarRef& a, const FlowVarRef& b) { return a.asDouble() <= b.asDouble(); }
+    friend bool operator>(const FlowVarRef& a, const FlowVarRef& b) { return a.asDouble() > b.asDouble(); }
+    friend bool operator>=(const FlowVarRef& a, const FlowVarRef& b) { return a.asDouble() >= b.asDouble(); }
+
+    template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
+    friend bool operator==(const FlowVarRef& a, T b) { return a.asDouble() == static_cast<double>(b); }
+    template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
+    friend bool operator!=(const FlowVarRef& a, T b) { return a.asDouble() != static_cast<double>(b); }
+    template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
+    friend bool operator<(const FlowVarRef& a, T b) { return a.asDouble() < static_cast<double>(b); }
+    template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
+    friend bool operator<=(const FlowVarRef& a, T b) { return a.asDouble() <= static_cast<double>(b); }
+    template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
+    friend bool operator>(const FlowVarRef& a, T b) { return a.asDouble() > static_cast<double>(b); }
+    template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
+    friend bool operator>=(const FlowVarRef& a, T b) { return a.asDouble() >= static_cast<double>(b); }
+
+    friend bool operator==(const FlowVarRef& a, const std::string& b) { return a.asString() == b; }
+    friend bool operator!=(const FlowVarRef& a, const std::string& b) { return a.asString() != b; }
+    friend bool operator==(const FlowVarRef& a, const char* b) { return a.asString() == (b ? b : ""); }
+    friend bool operator!=(const FlowVarRef& a, const char* b) { return a.asString() != (b ? b : ""); }
+
+    friend std::ostream& operator<<(std::ostream& os, const FlowVarRef& v) {
+        return os << v.asString();
+    }
+};
+
+inline FlowVarRef<ManagerVariable> ManagerVariable::var(const char* name) {
+    return FlowVarRef<ManagerVariable>(this, name);
+}
+
+inline FlowVarRef<ManagerVariable> ManagerVariable::var(const std::string& name) {
+    return FlowVarRef<ManagerVariable>(this, name.c_str());
+}

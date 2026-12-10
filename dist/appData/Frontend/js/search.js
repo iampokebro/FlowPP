@@ -1,4 +1,5 @@
 import { getRegisteredSFuncs, subscribeSFuncs } from './sFuncRegistry.js';
+import { getRegisteredCustomFuncs, subscribeCustomFuncs } from './customFuncRegistry.js';
 import { fetchVarSpaces, getCachedVarSpaces, subscribeVarSpaces } from './varSpaceRegistry.js';
 
 const RECENT_STORAGE_KEY = 'flowpp_recent_search_v1';
@@ -79,10 +80,10 @@ const THREAD_NODE_ITEM = {
 const SFUNC_ITEM = {
     __key: 'builtin:sFunc',
     __isSFunc: true,
-    Name: 'sFunc',
+    Name: 'Function Call',
     Kind: 'Call Function',
     Type: 'Call',
-    Description: 'Execute a registered SmartFunction with Global/Local search, signal & return snapshot.'
+    Description: 'Execute a registered sFunc or Code Node function with Global/Local search, signal & return snapshot.'
 };
 
 const CREATE_VAR_ITEM = {
@@ -105,6 +106,33 @@ const USE_VAR_ITEM = {
     Description: 'Update or read a variable mid-flow from inline text or a connected snapshot.'
 };
 
+const INCLUDE_NODE_ITEM = {
+    __key: 'builtin:Include',
+    __isIncludeNode: true,
+    Name: 'Include',
+    Kind: 'Include',
+    Type: '$Group',
+    Description: 'Store libraries/headers under a common $groupname for sFunc Imports.'
+};
+
+const CODE_NODE_ITEM = {
+    __key: 'builtin:CodeNode',
+    __isCodeNode: true,
+    Name: 'Code Node',
+    Kind: 'C++ Module',
+    Type: 'Custom',
+    Description: 'Write manual #include, constexpr, classes & free functions; compiles to Custom Manager & !func().'
+};
+
+const LINE_NODE_ITEM = {
+    __key: 'builtin:LineInstruction',
+    __isLineNode: true,
+    Name: 'Inline Code',
+    Kind: 'Live C++',
+    Type: 'Execute',
+    Description: 'Signal-driven inline C++ node that compiles & returns a typed snapshot output.'
+};
+
 const MAIN_ITEMS = [
     START_NODE_ITEM,
     END_NODE_ITEM,
@@ -113,6 +141,9 @@ const MAIN_ITEMS = [
     IF_ELSE_ITEM,
     FUNC_INIT_ITEM,
     SFUNC_ITEM,
+    CODE_NODE_ITEM,
+    LINE_NODE_ITEM,
+    INCLUDE_NODE_ITEM,
     CREATE_VAR_ITEM,
     USE_VAR_ITEM,
     LOCAL_SPACE_ITEM,
@@ -130,14 +161,21 @@ function escapeHtml(str) {
 function getItemKey(fn) {
     if (fn.__key) return fn.__key;
     if (fn.__isCustomSFunc) return `sfunc:${fn.Name}`;
+    if (fn.__isCustomCodeFunc) return `customfn:${fn.CodeNode || 'Custom'}:${fn.Name}`;
     return `ast:${fn.Name}:${fn.Type || 'void'}`;
+}
+
+function getItemSection(fn) {
+    if (fn.__isCustomSFunc || fn.__isCustomCodeFunc) return 'app';
+    if (fn.__key && fn.__key.startsWith('builtin:')) return 'main';
+    return 'app';
 }
 
 function getItemDescription(fn) {
     if (fn.Description) return fn.Description;
     if (fn.__isCustomSFunc) {
         const grp = fn.Group ? `Group: ${fn.Group} • ` : '';
-        return `${grp}Custom JIT SmartFunction (${fn.Import || 'no imports'})`;
+        return `${grp}Custom JIT SmartFunction (${fn.Import || 'no includes'})`;
     }
     const kind = fn.Kind || 'Function';
     const ret = fn.Type || 'void';
@@ -159,7 +197,10 @@ export class SearchPalette {
         onEndCreated,
         onWaitIdleCreated,
         onIfElseCreated,
-        onThreadCreated
+        onThreadCreated,
+        onIncludeCreated,
+        onCodeNodeCreated,
+        onLineNodeCreated
     }) {
         this.overlay = document.getElementById(overlayId);
         this.input = document.getElementById(inputId);
@@ -176,17 +217,28 @@ export class SearchPalette {
         this.onWaitIdleCreated = onWaitIdleCreated;
         this.onIfElseCreated = onIfElseCreated;
         this.onThreadCreated = onThreadCreated;
+        this.onIncludeCreated = onIncludeCreated;
+        this.onCodeNodeCreated = onCodeNodeCreated;
+        this.onLineNodeCreated = onLineNodeCreated;
 
         this.items = [];
         this.customSFuncs = getRegisteredSFuncs();
+        this.customCodeFuncs = getRegisteredCustomFuncs();
         this.varSpaces = getCachedVarSpaces();
         this.filtered = [];
-        this.recentKeys = this.loadRecentKeys();
+        this.recentMainKeys = this.loadRecentKeys('main');
+        this.recentAppKeys = this.loadRecentKeys('app');
         this.selectedIndex = 0;
         this.activeSection = 'main'; // 'main' | 'app'
 
         subscribeSFuncs((list) => {
             this.customSFuncs = list;
+            if (this.isOpen()) {
+                this.render(this.input.value);
+            }
+        });
+        subscribeCustomFuncs(() => {
+            this.customCodeFuncs = getRegisteredCustomFuncs();
             if (this.isOpen()) {
                 this.render(this.input.value);
             }
@@ -200,9 +252,9 @@ export class SearchPalette {
         this.initEvents();
     }
 
-    loadRecentKeys() {
+    loadRecentKeys(section = 'main') {
         try {
-            const raw = localStorage.getItem(RECENT_STORAGE_KEY);
+            const raw = localStorage.getItem(`${RECENT_STORAGE_KEY}_${section}`);
             const parsed = JSON.parse(raw || '[]');
             return Array.isArray(parsed) ? parsed.slice(0, MAX_RECENT_ITEMS) : [];
         } catch (_) {
@@ -213,20 +265,23 @@ export class SearchPalette {
     saveRecentKey(fn) {
         const key = getItemKey(fn);
         if (!key) return;
-        this.recentKeys = [key, ...this.recentKeys.filter(k => k !== key)].slice(0, MAX_RECENT_ITEMS);
-        try {
-            localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(this.recentKeys));
-        } catch (_) {
-            // Ignore storage quota errors
+        const sec = getItemSection(fn);
+        if (sec === 'main') {
+            this.recentMainKeys = [key, ...this.recentMainKeys.filter(k => k !== key)].slice(0, MAX_RECENT_ITEMS);
+            try { localStorage.setItem(`${RECENT_STORAGE_KEY}_main`, JSON.stringify(this.recentMainKeys)); } catch (_) {}
+        } else {
+            this.recentAppKeys = [key, ...this.recentAppKeys.filter(k => k !== key)].slice(0, MAX_RECENT_ITEMS);
+            try { localStorage.setItem(`${RECENT_STORAGE_KEY}_app`, JSON.stringify(this.recentAppKeys)); } catch (_) {}
         }
     }
 
     clearRecentKeys() {
-        this.recentKeys = [];
-        try {
-            localStorage.removeItem(RECENT_STORAGE_KEY);
-        } catch (_) {
-            // Ignore
+        if (this.activeSection === 'main') {
+            this.recentMainKeys = [];
+            try { localStorage.removeItem(`${RECENT_STORAGE_KEY}_main`); } catch (_) {}
+        } else {
+            this.recentAppKeys = [];
+            try { localStorage.removeItem(`${RECENT_STORAGE_KEY}_app`); } catch (_) {}
         }
         this.selectedIndex = 0;
         this.render(this.input.value);
@@ -254,19 +309,22 @@ export class SearchPalette {
 
     getItemsForActiveSection() {
         if (this.activeSection === 'app') {
-            return [...this.customSFuncs, ...this.items];
+            return [...this.customCodeFuncs, ...this.customSFuncs, ...this.items];
         }
         return MAIN_ITEMS;
     }
 
     getAllSearchableItems() {
-        return [...MAIN_ITEMS, ...this.customSFuncs, ...this.items];
+        return [...MAIN_ITEMS, ...this.customCodeFuncs, ...this.customSFuncs, ...this.items];
     }
 
     matchesQuery(fn, q) {
         if (!q) return true;
         return (
             (fn.Name || '').toLowerCase().includes(q) ||
+            (fn.CodeNode || '').toLowerCase().includes(q) ||
+            (fn.Group || '').toLowerCase().includes(q) ||
+            (fn.Header || '').toLowerCase().includes(q) ||
             (fn.Kind || '').toLowerCase().includes(q) ||
             (fn.Type || '').toLowerCase().includes(q) ||
             (fn.Import || '').toLowerCase().includes(q) ||
@@ -413,7 +471,8 @@ export class SearchPalette {
 
         if (
             fn.__isVarNode || fn.__isFuncInit || fn.__isStartNode ||
-            fn.__isEndNode || fn.__isWaitIdleNode || fn.__isIfElseNode || fn.__isThreadNode || fn.__isSFunc
+            fn.__isEndNode || fn.__isWaitIdleNode || fn.__isIfElseNode || fn.__isThreadNode ||
+            fn.__isIncludeNode || fn.__isSFunc || fn.__isCodeNode || fn.__isLineNode
         ) {
             return `
                 <div class="search-item ${idx === this.selectedIndex ? 'selected' : ''}" data-index="${idx}">
@@ -426,11 +485,27 @@ export class SearchPalette {
             `;
         }
 
-        if (fn.__isCustomSFunc) {
+        if (fn.__isCustomCodeFunc) {
+            const cnBadge = fn.CodeNode ? `<span class="search-group-pill">${escapeHtml(fn.CodeNode)}</span>` : '';
+            const scopeBadge = `<span class="search-group-pill" style="background:rgba(56,189,248,0.14);color:#38bdf8;border-color:rgba(56,189,248,0.3);">S:${fn.ScopeId ?? 1}</span>`;
+            const addrBadge = fn.Address ? `<span class="search-group-pill" style="background:rgba(168,85,247,0.16);color:#d8b4fe;border-color:rgba(168,85,247,0.35);">!${escapeHtml(fn.Name)}</span>` : '';
             return `
                 <div class="search-item sfunc-search-item ${idx === this.selectedIndex ? 'selected' : ''}" data-index="${idx}">
                     <div class="search-item-main">
-                        <div class="search-fn-title">${escapeHtml(fn.Type)} : ${escapeHtml(fn.Name)}</div>
+                        <div class="search-fn-title">${escapeHtml(fn.Type || 'void')} : ${escapeHtml(fn.Name)} ${cnBadge} ${scopeBadge} ${addrBadge}</div>
+                        <div class="search-item-desc">${desc}</div>
+                    </div>
+                    <span class="search-kind-badge">Custom</span>
+                </div>
+            `;
+        }
+
+        if (fn.__isCustomSFunc) {
+            const grpBadge = fn.Group ? `<span class="search-group-pill">${escapeHtml(fn.Group)}</span>` : '';
+            return `
+                <div class="search-item sfunc-search-item ${idx === this.selectedIndex ? 'selected' : ''}" data-index="${idx}">
+                    <div class="search-item-main">
+                        <div class="search-fn-title">${escapeHtml(fn.Type)} : ${escapeHtml(fn.Name)} ${grpBadge}</div>
                         <div class="search-item-desc">${desc}</div>
                     </div>
                     <span class="search-kind-badge">sFunc</span>
@@ -440,11 +515,15 @@ export class SearchPalette {
 
         const kindLabel = fn.Kind || 'Function';
         const retType = fn.Type || 'void';
+        const hdrBadge = fn.Header ? `<span class="search-group-pill">${escapeHtml(fn.Header)}</span>` : '';
+        const loadedBadge = fn.Loaded === true
+            ? `<span class="search-group-pill" style="background:rgba(16,185,129,0.16);color:#34d399;border-color:rgba(16,185,129,0.35);">Loaded</span>`
+            : `<span class="search-group-pill" style="background:rgba(148,163,184,0.14);color:#94a3b8;border-color:rgba(148,163,184,0.3);">AST</span>`;
 
         return `
             <div class="search-item ${idx === this.selectedIndex ? 'selected' : ''}" data-index="${idx}">
                 <div class="search-item-main">
-                    <div class="search-fn-title">${escapeHtml(retType)} : ${escapeHtml(fn.Name)}</div>
+                    <div class="search-fn-title">${escapeHtml(retType)} : ${escapeHtml(fn.Name)} ${hdrBadge} ${loadedBadge}</div>
                     <div class="search-item-desc">${desc}</div>
                 </div>
                 <span class="search-kind-badge">${escapeHtml(kindLabel)}</span>
@@ -456,14 +535,33 @@ export class SearchPalette {
         const q = query.trim().toLowerCase();
         const sectionItems = this.getItemsForActiveSection().filter(fn => this.matchesQuery(fn, q));
 
-        const allByKey = new Map();
-        this.getAllSearchableItems().forEach(item => {
-            allByKey.set(getItemKey(item), item);
+        const sectionByKey = new Map();
+        const itemByKey = new Map();
+        MAIN_ITEMS.forEach(item => {
+            const k = getItemKey(item);
+            itemByKey.set(k, item);
+            sectionByKey.set(k, 'main');
+        });
+        [...this.customCodeFuncs, ...this.customSFuncs, ...this.items].forEach(item => {
+            const k = getItemKey(item);
+            itemByKey.set(k, item);
+            sectionByKey.set(k, 'app');
         });
 
-        const recentMatches = this.recentKeys
-            .map(key => allByKey.get(key))
-            .filter(item => item && this.matchesQuery(item, q));
+        // Strict section isolation: Built-in / App Function recents NEVER show in Main search
+        const activeRecentKeys = this.activeSection === 'main' ? this.recentMainKeys : this.recentAppKeys;
+        const recentMatches = activeRecentKeys
+            .map(key => (sectionByKey.get(key) === this.activeSection ? itemByKey.get(key) : null))
+            .filter(item => item && this.matchesQuery(item, q))
+            .slice(0, MAX_RECENT_ITEMS);
+
+        if (this.activeSection === 'app' && q) {
+            sectionItems.sort((a, b) => {
+                const ag = (a.Group || '').toLowerCase().includes(q) ? 0 : 1;
+                const bg = (b.Group || '').toLowerCase().includes(q) ? 0 : 1;
+                return ag - bg;
+            });
+        }
 
         this.filtered = [...recentMatches, ...sectionItems];
 
@@ -472,6 +570,17 @@ export class SearchPalette {
         }
 
         if (this.filtered.length === 0) {
+            if (this.activeSection === 'main' && q) {
+                const appMatchCount = [...this.customCodeFuncs, ...this.customSFuncs, ...this.items].filter(fn => this.matchesQuery(fn, q)).length;
+                if (appMatchCount > 0) {
+                    this.resultsContainer.innerHTML = `<div class="search-empty search-empty--switch" id="switchToAppResults" style="cursor:pointer;">No nodes in Main • Click or press <kbd>→</kbd> to view <strong>${appMatchCount}</strong> match(es) in <strong>App Function</strong></div>`;
+                    document.getElementById('switchToAppResults')?.addEventListener('click', () => {
+                        this.setSection('app');
+                        this.input.focus();
+                    });
+                    return;
+                }
+            }
             const emptyMsg = this.activeSection === 'app'
                 ? 'No matching functions in App Function'
                 : 'No matching nodes';
@@ -578,6 +687,24 @@ export class SearchPalette {
         if (fnMeta.__isThreadNode) {
             this.close();
             if (this.onThreadCreated) this.onThreadCreated();
+            return;
+        }
+
+        if (fnMeta.__isIncludeNode) {
+            this.close();
+            if (this.onIncludeCreated) this.onIncludeCreated();
+            return;
+        }
+
+        if (fnMeta.__isCodeNode) {
+            this.close();
+            if (this.onCodeNodeCreated) this.onCodeNodeCreated();
+            return;
+        }
+
+        if (fnMeta.__isLineNode) {
+            this.close();
+            if (this.onLineNodeCreated) this.onLineNodeCreated();
             return;
         }
 

@@ -6,6 +6,7 @@
 
 #if defined(_WIN32)
   #include <Windows.h>
+  #include <shobjidl.h>
 #endif
 
 #include <include/cef_app.h>
@@ -21,6 +22,7 @@
 #endif
 
 #include "Backend/PlatformPaths.h"
+#include "Backend/PlatformLogs.h"
 
 std::string DllFolder = "Special/";
 
@@ -70,6 +72,46 @@ void flowHandleWindowCommand(const std::string& cmd, std::string& responseOut) {
 	responseOut = (g_mainWindow && IsZoomed(g_mainWindow)) ? "1" : "0";
 }
 
+std::string flowHandleBrowseDialog(const std::string& mode) {
+	std::string result;
+	HRESULT hrCom = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+	IFileOpenDialog* dlg = nullptr;
+	if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&dlg))) && dlg) {
+		DWORD opts = 0;
+		dlg->GetOptions(&opts);
+		if (mode == "dir") {
+			dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR);
+		} else {
+			dlg->SetOptions(opts | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR);
+			const COMDLG_FILTERSPEC filters[] = {
+				{ L"All Files & Extensionless Headers (*.*)", L"*.*" },
+				{ L"C/C++ Headers & Libraries (*.h;*.hpp;*.a;*.lib)", L"*.h;*.hpp;*.hxx;*.hh;*.a;*.lib;*.dll" }
+			};
+			dlg->SetFileTypes(2, filters);
+			dlg->SetFileTypeIndex(1);
+		}
+		if (SUCCEEDED(dlg->Show(g_mainWindow))) {
+			IShellItem* item = nullptr;
+			if (SUCCEEDED(dlg->GetResult(&item)) && item) {
+				PWSTR pathW = nullptr;
+				if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &pathW)) && pathW) {
+					int bytes = WideCharToMultiByte(CP_UTF8, 0, pathW, -1, nullptr, 0, nullptr, nullptr);
+					if (bytes > 1) {
+						result.resize(bytes - 1);
+						WideCharToMultiByte(CP_UTF8, 0, pathW, -1, result.data(), bytes, nullptr, nullptr);
+						std::replace(result.begin(), result.end(), '\\', '/');
+					}
+					CoTaskMemFree(pathW);
+				}
+				item->Release();
+			}
+		}
+		dlg->Release();
+	}
+	if (SUCCEEDED(hrCom)) CoUninitialize();
+	return result;
+}
+
 int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow) {
 
 	CefMainArgs mainArgs(hInstance);
@@ -80,6 +122,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 	}
 
 	initPortablePaths();
+	flow_logs::initConsoleCapture(true);
 
 	{
 		CefSettings settings;
@@ -192,12 +235,7 @@ LRESULT CALLBACK WndProcess(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 		return 0;
 	}
 	case WM_CREATE: {
-		if (DEBUG_M) {
-			AllocConsole();
-			FILE* fOut = nullptr;
-			freopen_s(&fOut, "CONOUT$", "w", stdout);
-			freopen_s(&fOut, "CONOUT$", "w", stderr);
-		}
+		flow_logs::initConsoleCapture(true);
 
 		DM.LA.parseHeaderFiles(LoadFiles, LocalSaveFile, true);
 		DM.init();
@@ -274,6 +312,20 @@ void flowHandleWindowCommand(const std::string& cmd, std::string& responseOut) {
 	}, cmd));
 }
 
+std::string flowHandleBrowseDialog(const std::string& mode) {
+	std::string cmd = (mode == "dir")
+		? "zenity --file-selection --directory 2>/dev/null || kdialog --getexistingdirectory 2>/dev/null"
+		: "zenity --file-selection --file-filter='C++ Headers | *.h *.hpp *.hxx' --file-filter='All | *' 2>/dev/null || kdialog --getopenfilename 2>/dev/null";
+	FILE* pipe = popen(cmd.c_str(), "r");
+	if (!pipe) return "";
+	char buf[2048] = {};
+	std::string out;
+	while (fgets(buf, sizeof(buf), pipe)) out += buf;
+	pclose(pipe);
+	while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
+	return out;
+}
+
 int main(int argc, char* argv[]) {
 	CefMainArgs mainArgs(argc, argv);
 	CefRefPtr<NanoApp> pApp(new NanoApp);
@@ -283,6 +335,7 @@ int main(int argc, char* argv[]) {
 	}
 
 	initPortablePaths();
+	flow_logs::initConsoleCapture(true);
 
 	CefSettings settings;
 	settings.no_sandbox = true;

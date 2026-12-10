@@ -62,7 +62,9 @@ public:
 		if (filepath.empty()) {
 			filepath = exeDir / rpath;
 		}
-		std::cout << "Attempting to load: " << filepath << " | Exists: " << fs::exists(filepath, ec) << "\n";
+		if (!fs::exists(filepath, ec)) {
+			std::cerr << "Resource not found: " << filepath << "\n";
+		}
 
 		if (fs::exists(filepath, ec)) {
 			_fileStream.open(filepath, std::ios::binary | std::ios::ate);

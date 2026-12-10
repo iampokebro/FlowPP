@@ -1,5 +1,6 @@
 import { generateNodeId, registerNode, unregisterNode } from '../getID.js';
 import { fetchVarSpaces, fetchSpaceVars, subscribeVarSpaces } from '../varSpaceRegistry.js';
+import { bindHeaderScopeInput } from '../scopeRegistry.js';
 
 const VAR_TYPES = ['int', 'float', 'double', 'char', 'string', 'bool'];
 
@@ -151,9 +152,10 @@ function openEditValueModal({ spaceName, type, varName, currentValue, onUpdated 
     }, 10);
 }
 
-function createVariableStrip({ spaceName, type, varName, value, onDeleted }) {
+function createVariableStrip({ spaceName, type, varName, value, locked = false, onDeleted }) {
     const color = getTypeColor(type);
     let currentValue = value;
+    let isLocked = Boolean(locked);
 
     const stripEl = document.createElement('div');
     stripEl.className = 'lspace-var-strip';
@@ -162,14 +164,33 @@ function createVariableStrip({ spaceName, type, varName, value, onDeleted }) {
 
     stripEl.innerHTML = `
         <button type="button" class="lspace-var-del" title="Delete Variable">🗑</button>
+        <button type="button" class="lspace-var-lock${isLocked ? ' is-locked' : ''}" title="${isLocked ? 'Locked (Read-Only) — Click to unlock' : 'Unlocked — Click to lock read-only'}">${isLocked ? '🔒' : '🔓'}</button>
         <span class="lspace-var-type" style="color: ${color};">${escapeHtml(type)}</span>
         <span class="lspace-var-name lspace-var-editable" title="Click to change value">${escapeHtml(varName)}</span>
         <span class="lspace-var-val lspace-var-editable" title="Click to change value">${escapeHtml(formatStripValue(type, currentValue))}</span>
     `;
 
     const delBtn = stripEl.querySelector('.lspace-var-del');
+    const lockBtn = stripEl.querySelector('.lspace-var-lock');
     const nameEl = stripEl.querySelector('.lspace-var-name');
     const valEl = stripEl.querySelector('.lspace-var-val');
+
+    lockBtn?.addEventListener('click', async () => {
+        const nextLocked = !isLocked;
+        const url = `app://func?Call=lvSpace&SName=${encodeURIComponent(spaceName)}&VName=${encodeURIComponent(varName)}&CMD=K&Locked=${nextLocked ? 1 : 0}`;
+        try {
+            const res = await fetch(url);
+            if (res.ok && (await res.text()).trim() === 'Successful') {
+                isLocked = nextLocked;
+                lockBtn.textContent = isLocked ? '🔒' : '🔓';
+                lockBtn.classList.toggle('is-locked', isLocked);
+                lockBtn.title = isLocked ? 'Locked (Read-Only) — Click to unlock' : 'Unlocked — Click to lock read-only';
+                fetchVarSpaces();
+            }
+        } catch (err) {
+            console.error(err);
+        }
+    });
 
     const handleOpenEdit = () => {
         openEditValueModal({
@@ -357,7 +378,8 @@ export function buildLocalSpaceNode({ name, response, isOk, initialVars = [] }) 
     let variables = Array.isArray(initialVars) ? initialVars.map(v => ({
         type: v.Type || v.type || 'int',
         varName: v.Name || v.varName || '',
-        value: v.Value ?? v.value ?? ''
+        value: v.Value ?? v.value ?? '',
+        locked: Boolean(v.Locked ?? v.locked)
     })) : [];
 
     registerNode(nodeId, nodeEl, () => ({
@@ -371,6 +393,7 @@ export function buildLocalSpaceNode({ name, response, isOk, initialVars = [] }) 
             <div class="bp-title">
                 <span class="exec-pin"></span>
                 <span>LocalSpace : ${escapeHtml(name)}</span>
+                <span class="node-scope-wrap" title="Scope ID (blocks access from smaller scopes)">S:<input type="number" class="node-scope-inp" min="0" value="${name === 'Global' ? 0 : 1}"></span>
             </div>
             <div class="lspace-header-actions">
                 <button type="button" class="btn-refresh-space" title="Refresh Space Variables">↻</button>
@@ -399,6 +422,17 @@ export function buildLocalSpaceNode({ name, response, isOk, initialVars = [] }) 
     const clearVarBtn = nodeEl.querySelector('.btn-clear-var');
     const deleteNodeBtn = nodeEl.querySelector('.btn-delete-space');
     const cancelNodeBtn = nodeEl.querySelector('.btn-remove');
+    const scopeInp = nodeEl.querySelector('.node-scope-inp');
+
+    const unsubScope = bindHeaderScopeInput(scopeInp, {
+        lockedZero: name === 'Global',
+        onSync: async (nextScope) => {
+            try {
+                await fetch(`app://func?Call=lSpace&SName=${encodeURIComponent(name)}&CMD=S&Scope=${nextScope}`);
+                fetchVarSpaces();
+            } catch (_) {}
+        }
+    });
 
     const renderVariableStrip = (entry) => {
         const stripEl = createVariableStrip({
@@ -417,7 +451,8 @@ export function buildLocalSpaceNode({ name, response, isOk, initialVars = [] }) 
         variables = liveVars.map(v => ({
             type: v.Type || v.type || 'int',
             varName: v.Name || v.varName || '',
-            value: String(v.Value ?? v.value ?? '')
+            value: String(v.Value ?? v.value ?? ''),
+            locked: Boolean(v.Locked ?? v.locked)
         }));
         varsListEl.innerHTML = '';
         variables.forEach(renderVariableStrip);
@@ -432,8 +467,13 @@ export function buildLocalSpaceNode({ name, response, isOk, initialVars = [] }) 
 
     const unsubscribe = subscribeVarSpaces((spaces) => {
         const match = spaces.find(s => s.Name === name);
-        if (match && Array.isArray(match.Variables)) {
-            syncVarsFromList(match.Variables);
+        if (match) {
+            if (scopeInp && typeof match.ScopeId === 'number' && name !== 'Global' && document.activeElement !== scopeInp) {
+                scopeInp.value = String(match.ScopeId);
+            }
+            if (Array.isArray(match.Variables)) {
+                syncVarsFromList(match.Variables);
+            }
         }
     });
 
@@ -457,6 +497,7 @@ export function buildLocalSpaceNode({ name, response, isOk, initialVars = [] }) 
     });
 
     cancelNodeBtn.addEventListener('click', () => {
+        unsubScope();
         unsubscribe();
         variables = [];
         unregisterNode(nodeId);
@@ -477,6 +518,7 @@ export function buildLocalSpaceNode({ name, response, isOk, initialVars = [] }) 
             const isSuccess = res.ok && rawText === 'Successful';
 
             if (isSuccess) {
+                unsubScope();
                 unsubscribe();
                 variables = [];
                 unregisterNode(nodeId);

@@ -1,13 +1,16 @@
 import { generateNodeId, registerNode, unregisterNode } from '../getID.js';
 import { getRegisteredSFuncs, subscribeSFuncs } from '../sFuncRegistry.js';
+import { getRegisteredCustomFuncs, subscribeCustomFuncs } from '../customFuncRegistry.js';
 import { fetchVarSpaces, getCachedVarSpaces } from '../varSpaceRegistry.js';
+import { bindHeaderScopeInput, getGlobalScope, attachSpacePriorityPicker, parseSpacePriorityList, resolvePrimarySpaceAddress } from '../scopeRegistry.js';
 import {
     beginWork,
     emitSignal,
     endWork,
     getRunEpoch,
     isCycleStopped,
-    nextCycleId
+    nextCycleId,
+    readInputPinValue
 } from '../flowEngine.js';
 
 let callNodeCounter = 0;
@@ -37,7 +40,8 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
                       data-pin-name="exec_in"
                       title="Input Run Signal"></span>
                 <span class="exec-pin"></span>
-                <span class="sfunc-node-title">Call Function #${callNodeCounter}</span>
+                <span class="sfunc-node-title">Function Call #${callNodeCounter}</span>
+                <span class="node-scope-wrap" title="Caller Scope ID">S:<input type="number" class="node-scope-inp" min="0" value="${getGlobalScope()}"></span>
             </div>
             <div class="lspace-header-actions">
                 <div class="bp-socket-stack">
@@ -64,24 +68,25 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
         <div class="bp-body">
             <div class="pin-row">
                 <label class="pin-label">
-                    <span class="pin-label-left"><span class="pin-dot"></span>Scope</span>
-                    <span class="pin-type-badge sfunc-scope-badge">global / local</span>
+                    <span class="pin-label-left"><span class="pin-dot"></span>Scope (Space Priority)</span>
+                    <span class="pin-type-badge sfunc-scope-badge">global / priority</span>
                 </label>
                 <div class="sfunc-picker">
-                    <input type="text" class="inp-sfunc-scope" placeholder="Search scope (Global / Local)..." value="${escapeHtml(initialScope)}" autocomplete="off">
+                    <input type="text" class="inp-sfunc-scope" placeholder="Global or Local1, Local2..." value="${escapeHtml(initialScope)}" autocomplete="off">
                     <div class="sfunc-dropdown sfunc-scope-dropdown hidden"></div>
                 </div>
             </div>
             <div class="pin-row">
                 <label class="pin-label">
                     <span class="pin-label-left"><span class="pin-dot"></span>FName</span>
-                    <span class="pin-type-badge sfunc-sig-badge">search sFunc</span>
+                    <span class="pin-type-badge sfunc-sig-badge">search function</span>
                 </label>
                 <div class="sfunc-picker">
-                    <input type="text" class="inp-fname" placeholder="Search registered sFunc..." value="${escapeHtml(fName)}" autocomplete="off">
+                    <input type="text" class="inp-fname" placeholder="Search sFunc or Code Node fn..." value="${escapeHtml(fName)}" autocomplete="off">
                     <div class="sfunc-dropdown sfunc-fn-dropdown hidden"></div>
                 </div>
             </div>
+            <div class="sfunc-custom-params hidden"></div>
         </div>
         <div class="bp-footer">
             <button type="button" class="btn-call">Call</button>
@@ -94,9 +99,12 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
     let returnSnapshot = '';
     let activeFnIdx = 0;
     let currentFnMatches = [];
+    let selectedCodeNode = '';
 
     const titleEl = nodeEl.querySelector('.sfunc-node-title');
     const scopeInput = nodeEl.querySelector('.inp-sfunc-scope');
+    const callerScopeInp = nodeEl.querySelector('.node-scope-inp');
+    const unsubScope = bindHeaderScopeInput(callerScopeInp);
     const scopeDropdown = nodeEl.querySelector('.sfunc-scope-dropdown');
     const scopeBadge = nodeEl.querySelector('.sfunc-scope-badge');
     const fnameInput = nodeEl.querySelector('.inp-fname');
@@ -107,78 +115,99 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
     const callBtn = nodeEl.querySelector('.btn-call');
     const timingEl = nodeEl.querySelector('.node-timing');
     const responseBox = nodeEl.querySelector('.response-box');
+    const customParamsBox = nodeEl.querySelector('.sfunc-custom-params');
+
+    const findMatchingFunc = (cleanName) => {
+        const sf = getRegisteredSFuncs().find(fn => fn.Name === cleanName);
+        if (sf) return { kind: 'sfunc', meta: sf };
+        const allCustom = getRegisteredCustomFuncs().filter(fn => fn.Name === cleanName);
+        if (allCustom.length === 0) return null;
+        if (selectedCodeNode) {
+            const exactMod = allCustom.find(fn => fn.CodeNode === selectedCodeNode);
+            if (exactMod) return { kind: 'custom', meta: exactMod };
+        }
+        return { kind: 'custom', meta: allCustom[0] };
+    };
+
+    const renderCustomParams = (cleanName) => {
+        const hit = findMatchingFunc(cleanName);
+        if (!hit || hit.kind !== 'custom' || !Array.isArray(hit.meta.Parameter) || hit.meta.Parameter.length === 0) {
+            customParamsBox.innerHTML = '';
+            customParamsBox.classList.add('hidden');
+            return;
+        }
+        customParamsBox.classList.remove('hidden');
+        customParamsBox.innerHTML = hit.meta.Parameter.map((p, idx) => {
+            const pType = Array.isArray(p) ? (p[0] || 'auto') : (p.Type || 'auto');
+            const pName = Array.isArray(p) ? (p[1] || `arg${idx}`) : (p.Name || `arg${idx}`);
+            return `
+                <div class="pin-row">
+                    <label class="pin-label">
+                        <span class="pin-label-left"><span class="pin-dot"></span><span>${escapeHtml(pName)}</span></span>
+                        <span class="pin-type-badge">${escapeHtml(pType)}</span>
+                    </label>
+                    <div class="param-wire-row">
+                        <span class="wire-pin wire-pin--data wire-in"
+                              data-pin="in"
+                              data-pin-kind="data"
+                              data-pin-name="arg_${idx}"
+                              title="Connect Return Snapshot or Variable"></span>
+                        <input type="text"
+                               class="inp-param inp-sfunc-arg"
+                               data-arg-index="${idx}"
+                               data-ptype="${escapeHtml(pType)}"
+                               placeholder="Enter ${escapeHtml(pType)}...">
+                    </div>
+                </div>
+            `;
+        }).join('');
+    };
 
     const effectiveScope = () => scopeInput.value.trim() || 'Global';
 
-    const updateScopeBadge = (name) => {
-        const clean = (name || '').trim() || 'Global';
-        const match = getCachedVarSpaces().find(s => s.Name === clean);
-        scopeBadge.textContent = match ? (match.Global ? 'global' : 'local') : (clean === 'Global' ? 'global' : 'local');
+    const updateScopeBadge = (raw) => {
+        const list = parseSpacePriorityList(raw);
+        if (list.length > 1) {
+            scopeBadge.textContent = `${list.length} spaces`;
+            return;
+        }
+        const first = list[0];
+        const match = getCachedVarSpaces().find(s => s.Name === first);
+        scopeBadge.textContent = match ? (match.Global ? 'global' : 'local') : (first === 'Global' ? 'global' : 'local');
     };
 
     const updateHeaderAndBadge = (name) => {
         const clean = (name || '').trim();
-        const match = getRegisteredSFuncs().find(fn => fn.Name === clean);
-        sigBadge.textContent = match ? `${match.Type}${match.Import ? ` (${match.Import})` : ''}` : 'search sFunc';
+        const hit = findMatchingFunc(clean);
+        const match = hit?.meta;
+        if (hit?.kind === 'custom') {
+            sigBadge.textContent = `${match.Type || 'void'} (Custom • ${match.CodeNode || 'Code'})`;
+        } else {
+            sigBadge.textContent = match ? `${match.Type}${match.Import ? ` (${match.Import})` : ''}` : 'search function';
+        }
 
         if (!clean) {
-            titleEl.textContent = `Call Function #${callNodeCounter}`;
+            titleEl.textContent = `Function Call #${callNodeCounter}`;
         } else if (match) {
-            titleEl.innerHTML = `<span class="node-type-tag">${escapeHtml(match.Type)}</span> : ${escapeHtml(clean)}`;
+            titleEl.innerHTML = `<span class="node-type-tag">${escapeHtml(match.Type || 'void')}</span> : ${escapeHtml(clean)}`;
         } else {
             titleEl.textContent = clean;
         }
+        renderCustomParams(clean);
     };
 
-    const renderScopeDropdown = (query = scopeInput.value) => {
-        const q = query.trim().toLowerCase();
-        const spaces = getCachedVarSpaces().filter(s =>
-            s.Name.toLowerCase().includes(q) || (s.Address || '').toLowerCase().includes(q)
-        );
-        if (spaces.length === 0) {
-            scopeDropdown.innerHTML = `<div class="sfunc-option-empty">No matching scope</div>`;
-            return;
-        }
-        scopeDropdown.innerHTML = spaces.map(s => `
-            <div class="sfunc-option" data-space="${escapeHtml(s.Name)}">
-                <span class="sfunc-option-name">${escapeHtml(s.Name)}</span>
-                <span class="sfunc-option-meta">${s.Global ? 'global' : 'local'}</span>
-            </div>
-        `).join('');
-        scopeDropdown.querySelectorAll('.sfunc-option').forEach(opt => {
-            opt.addEventListener('mousedown', (e) => {
-                e.preventDefault();
-                scopeInput.value = opt.dataset.space;
-                updateScopeBadge(opt.dataset.space);
-                scopeDropdown.classList.add('hidden');
-            });
-        });
-    };
-
-    scopeInput.addEventListener('focus', async () => {
-        await fetchVarSpaces();
-        renderScopeDropdown(scopeInput.value);
-        scopeDropdown.classList.remove('hidden');
-    });
-    scopeInput.addEventListener('click', async () => {
-        await fetchVarSpaces();
-        renderScopeDropdown(scopeInput.value);
-        scopeDropdown.classList.remove('hidden');
-    });
-    scopeInput.addEventListener('input', () => {
-        updateScopeBadge(scopeInput.value);
-        renderScopeDropdown(scopeInput.value);
-        scopeDropdown.classList.remove('hidden');
-    });
-    scopeInput.addEventListener('blur', () => {
-        setTimeout(() => scopeDropdown.classList.add('hidden'), 120);
-        if (!scopeInput.value.trim()) scopeInput.value = 'Global';
-        updateScopeBadge(scopeInput.value);
+    attachSpacePriorityPicker({
+        inputEl: scopeInput,
+        dropdownEl: scopeDropdown,
+        fetchVarSpaces,
+        getCachedVarSpaces,
+        onUpdate: (val) => updateScopeBadge(val)
     });
 
     const closeFnDropdown = () => fnDropdown.classList.add('hidden');
 
-    const selectFunction = (name) => {
+    const selectFunction = (name, codeNode = '') => {
+        selectedCodeNode = codeNode || '';
         fnameInput.value = name;
         updateHeaderAndBadge(name);
         closeFnDropdown();
@@ -186,10 +215,13 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
 
     const renderFnDropdown = (query = fnameInput.value) => {
         const q = query.trim().toLowerCase();
-        const all = getRegisteredSFuncs();
+        const sfuncs = getRegisteredSFuncs().map(fn => ({ ...fn, __kind: 'sfunc' }));
+        const cfuncs = getRegisteredCustomFuncs().map(fn => ({ ...fn, __kind: 'custom' }));
+        const all = [...sfuncs, ...cfuncs];
         currentFnMatches = all.filter(fn =>
             fn.Name.toLowerCase().includes(q) ||
             (fn.Group || '').toLowerCase().includes(q) ||
+            (fn.CodeNode || '').toLowerCase().includes(q) ||
             (fn.Type || '').toLowerCase().includes(q) ||
             (fn.Import || '').toLowerCase().includes(q)
         );
@@ -197,23 +229,27 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
         if (activeFnIdx >= currentFnMatches.length) activeFnIdx = 0;
 
         if (currentFnMatches.length === 0) {
-            fnDropdown.innerHTML = `<div class="sfunc-option-empty">${all.length === 0 ? 'No compiled sFunc registered yet' : 'No matching sFunc'}</div>`;
+            fnDropdown.innerHTML = `<div class="sfunc-option-empty">${all.length === 0 ? 'No compiled functions registered yet' : 'No matching function'}</div>`;
             return;
         }
 
-        fnDropdown.innerHTML = currentFnMatches.map((fn, idx) => `
-            <div class="sfunc-option ${idx === activeFnIdx ? 'active' : ''}" data-index="${idx}">
-                <span class="sfunc-option-name">${escapeHtml(fn.Name)}</span>
-                <span class="sfunc-option-meta">${escapeHtml(fn.Type)}${fn.Import ? `(${escapeHtml(fn.Import)})` : ''}</span>
-            </div>
-        `).join('');
+        fnDropdown.innerHTML = currentFnMatches.map((fn, idx) => {
+            const grp = fn.__kind === 'custom' ? (fn.CodeNode || 'Custom') : fn.Group;
+            const badgeText = fn.__kind === 'custom' ? `Custom • ${fn.Type || 'void'}` : `${fn.Type}${fn.Import ? `(${fn.Import})` : ''}`;
+            return `
+                <div class="sfunc-option ${idx === activeFnIdx ? 'active' : ''}" data-index="${idx}">
+                    <span class="sfunc-option-name">${escapeHtml(fn.Name)}${grp ? ` <span class="search-group-pill">${escapeHtml(grp)}</span>` : ''}</span>
+                    <span class="sfunc-option-meta">${escapeHtml(badgeText)}</span>
+                </div>
+            `;
+        }).join('');
 
         fnDropdown.querySelectorAll('.sfunc-option').forEach((optEl) => {
             optEl.addEventListener('mousedown', (e) => {
                 e.preventDefault();
                 const idx = parseInt(optEl.dataset.index, 10);
                 const chosen = currentFnMatches[idx];
-                if (chosen) selectFunction(chosen.Name);
+                if (chosen) selectFunction(chosen.Name, chosen.__kind === 'custom' ? (chosen.CodeNode || '') : '');
             });
         });
     };
@@ -224,12 +260,14 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
         fnDropdown.classList.remove('hidden');
     };
 
-    const unsubscribe = subscribeSFuncs(() => {
+    const refreshFnListUi = () => {
         updateHeaderAndBadge(fnameInput.value);
         if (!fnDropdown.classList.contains('hidden')) {
             renderFnDropdown(fnameInput.value);
         }
-    });
+    };
+    const unsubscribe = subscribeSFuncs(refreshFnListUi);
+    const unsubscribeCustom = subscribeCustomFuncs(refreshFnListUi);
 
     updateScopeBadge(initialScope);
     updateHeaderAndBadge(fName);
@@ -286,24 +324,74 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
         const t0 = performance.now();
 
         try {
-            responseBox.style.color = '#fbbf24';
-            responseBox.textContent = `Resolving ${spaceName} (${threadId})...`;
+            const callerScope = Math.max(0, parseInt(callerScopeInp?.value || '1', 10) || 0);
+            const hit = findMatchingFunc(fNameRaw);
+            if (hit?.kind === 'custom') {
+                const modScope = hit.meta.ScopeId ?? 1;
+                if (modScope > callerScope) {
+                    const errMsg = `Scope violation: ${fNameRaw}() is inside hidden module '${hit.meta.CodeNode}' (scope ${modScope} > caller ${callerScope})`;
+                    timingEl.textContent = `⏱ Blocked`;
+                    responseBox.style.color = '#f87171';
+                    responseBox.textContent = errMsg;
+                    return false;
+                }
+                const argInputs = Array.from(customParamsBox.querySelectorAll('.inp-sfunc-arg'));
+                const paraValues = argInputs.map((inp, idx) => {
+                    const argPin = customParamsBox.querySelector(`.wire-pin[data-pin-name="arg_${idx}"]`);
+                    if (argPin?.dataset.connectedFromId) {
+                        const wiredVal = readInputPinValue(argPin, inp.value.trim());
+                        const strVal = String(wiredVal ?? '');
+                        inp.value = strVal;
+                        return strVal.trim();
+                    }
+                    return inp.value.trim();
+                });
+                const paraTypes = argInputs.map(inp => inp.dataset.ptype || 'auto');
+                const modName = hit.meta.CodeNode || '';
+                const url = `app://func?Call=Func&Space=Custom&CodeNode=${encodeURIComponent(modName)}&para=${encodeURIComponent(`{${paraValues.join(', ')}}`)}&type=${encodeURIComponent(`{${paraTypes.join(', ')}}`)}&FName=${encodeURIComponent(fNameRaw)}`;
 
-            const pUrl = `app://func?Call=lSpace&SName=${encodeURIComponent(spaceName)}&CMD=P`;
-            const pRes = await fetch(pUrl);
-            const pText = (await pRes.text()).trim();
-            if (signal && isCycleStopped(cycleId, runEpoch)) return false;
+                responseBox.style.color = '#fbbf24';
+                responseBox.textContent = `Calling Custom ${fNameRaw} (${threadId})...`;
+                const cRes = await fetch(url);
+                const cText = (await cRes.text()).trim();
+                const elapsed = (performance.now() - t0).toFixed(2);
+                if (signal && isCycleStopped(cycleId, runEpoch)) return false;
 
-            if (!pRes.ok || !pText || pText.toLowerCase() === 'fail') {
-                timingEl.textContent = `⏱ Failed in ${(performance.now() - t0).toFixed(2)} ms`;
+                timingEl.textContent = `⏱ C#${cycleId} • ${elapsed} ms`;
+                const isErr = !cRes.ok || cText.startsWith('Custom function not found:') || cText.startsWith('C++ Error:');
+                if (!isErr) {
+                    returnSnapshot = cText;
+                    if (returnOutPin) returnOutPin.dataset.storedValue = returnSnapshot;
+                    returnBadge.textContent = returnSnapshot !== '' ? `Ret: ${returnSnapshot}` : 'Ret: void';
+                    responseBox.style.color = '#4ade80';
+                    responseBox.textContent = returnSnapshot !== '' ? returnSnapshot : '(void)';
+                    endWork(workToken);
+                    await emitSignal(nodeId, 'exec_out', { runEpoch, cycleId, threadId, active: true, value: returnSnapshot });
+                    return true;
+                }
                 responseBox.style.color = '#f87171';
-                responseBox.textContent = pText || `Scope "${spaceName}" not found`;
+                responseBox.textContent = cText || 'Request failed.';
                 return false;
             }
 
-            storedLAdress = pText;
-            const localPtr = pText;
-            const sUrl = `app://func?Call=sFunc&FName=${encodeURIComponent(fNameRaw)}&LAdress=${encodeURIComponent(localPtr)}`;
+            const varPrioList = parseSpacePriorityList(spaceName);
+            const varPrioStr = varPrioList.join(', ');
+            responseBox.style.color = '#fbbf24';
+            responseBox.textContent = `Resolving ${varPrioStr} (${threadId})...`;
+
+            const resolved = await resolvePrimarySpaceAddress(varPrioList, { fetchVarSpaces, getCachedVarSpaces });
+            if (signal && isCycleStopped(cycleId, runEpoch)) return false;
+
+            if (!resolved.addr || resolved.addr.toLowerCase() === 'fail') {
+                timingEl.textContent = `⏱ Failed in ${(performance.now() - t0).toFixed(2)} ms`;
+                responseBox.style.color = '#f87171';
+                responseBox.textContent = `Scope "${resolved.primaryName}" not found`;
+                return false;
+            }
+
+            storedLAdress = resolved.addr;
+            const localPtr = resolved.addr;
+            const sUrl = `app://func?Call=sFunc&FName=${encodeURIComponent(fNameRaw)}&LAdress=${encodeURIComponent(localPtr)}&Scope=${callerScope}&VarPriority=${encodeURIComponent(varPrioStr)}`;
             const sRes = await fetch(sUrl);
             const sText = (await sRes.text()).trim();
             const elapsed = (performance.now() - t0).toFixed(2);
@@ -366,7 +454,9 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
     });
 
     nodeEl.querySelector('.btn-remove').addEventListener('click', () => {
+        unsubScope();
         unsubscribe();
+        unsubscribeCustom();
         unregisterNode(nodeId);
         nodeEl.remove();
     });

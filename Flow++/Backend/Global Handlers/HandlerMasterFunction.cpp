@@ -16,6 +16,7 @@ void Global(HandlerMasterFunction& mhf) {
 	Handler.Register("Substract", Substract);
 	Handler.Register("Multiply", Multiply);
 	Handler.Register("Divide", Divide);
+	Handler.Register("Print", Print);
 }
 
 void HandlerMasterFunction::defineGlobal() {
