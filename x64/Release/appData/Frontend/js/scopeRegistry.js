@@ -1,4 +1,6 @@
 // Tracks global Scope++, Scope-- ribbon counter and syncs all node scope inputs (clamped >= 0).
+import { rankFuzzyItems } from './fuzzySearch.js';
+
 let currentGlobalScope = 1;
 const scopeListeners = new Set();
 
@@ -81,21 +83,31 @@ export function attachSpacePriorityPicker({ inputEl, dropdownEl, fetchVarSpaces,
     const renderDropdown = () => {
         const val = inputEl.value || '';
         const lastComma = val.lastIndexOf(',');
-        const activeToken = (lastComma >= 0 ? val.slice(lastComma + 1) : val).trim().toLowerCase();
+        const activeToken = (lastComma >= 0 ? val.slice(lastComma + 1) : val).trim();
 
-        const spaces = getCachedVarSpaces().filter(s =>
-            s.Name.toLowerCase().includes(activeToken) || (s.Address || '').toLowerCase().includes(activeToken)
-        );
-        if (spaces.length === 0) {
-            dropdownEl.innerHTML = `<div class="sfunc-option-empty">No matching space</div>`;
+        const ranked = rankFuzzyItems(getCachedVarSpaces(), activeToken, (s) => [
+            { text: s.Name, weight: 1.4 },
+            { text: s.ParentStruct, weight: 1.1 },
+            { text: s.Address, weight: 0.7 },
+            { text: s.IsStruct ? `struct ${s.ParentStruct || ''}` : (s.Global ? 'global' : `local scope ${s.ScopeId ?? 1}`), weight: 0.85, tag: 'related' }
+        ]);
+        if (ranked.length === 0) {
+            dropdownEl.innerHTML = `<div class="sfunc-option-empty">No matching space or struct</div>`;
             return;
         }
-        dropdownEl.innerHTML = spaces.map(s => `
-            <div class="sfunc-option" data-space="${escapeH(s.Name)}">
-                <span class="sfunc-option-name">${escapeH(s.Name)}</span>
-                <span class="sfunc-option-meta">${s.Global ? 'global • S:0' : `local • S:${s.ScopeId ?? 1}`}</span>
-            </div>
-        `).join('');
+        dropdownEl.innerHTML = ranked.map(({ item: s, matchKind }) => {
+            const pill = matchKind === 'spell' ? ` <span class="search-match-pill">~Spell</span>`
+                : (matchKind === 'fuzzy' || matchKind === 'related') ? ` <span class="search-match-pill is-related">Related</span>` : '';
+            const metaText = s.IsStruct
+                ? `struct:${escapeH(s.ParentStruct || 'Struct')} • S:${s.ScopeId ?? 1}`
+                : (s.Global ? 'global • S:0' : `local • S:${s.ScopeId ?? 1}`);
+            return `
+                <div class="sfunc-option" data-space="${escapeH(s.Name)}">
+                    <span class="sfunc-option-name">${escapeH(s.Name)}${pill}</span>
+                    <span class="sfunc-option-meta">${metaText}</span>
+                </div>
+            `;
+        }).join('');
 
         dropdownEl.querySelectorAll('.sfunc-option').forEach(opt => {
             opt.addEventListener('mousedown', (e) => {

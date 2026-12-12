@@ -2,7 +2,9 @@ import { generateNodeId, registerNode, unregisterNode } from '../getID.js';
 import { getRegisteredSFuncs, subscribeSFuncs } from '../sFuncRegistry.js';
 import { getRegisteredCustomFuncs, subscribeCustomFuncs } from '../customFuncRegistry.js';
 import { fetchVarSpaces, getCachedVarSpaces } from '../varSpaceRegistry.js';
+import { rankFuzzyItems } from '../fuzzySearch.js';
 import { bindHeaderScopeInput, getGlobalScope, attachSpacePriorityPicker, parseSpacePriorityList, resolvePrimarySpaceAddress } from '../scopeRegistry.js';
+import { ensureNodesCompiledForCall } from '../compileGuard.js';
 import {
     beginWork,
     emitSignal,
@@ -25,13 +27,17 @@ function escapeHtml(str) {
         .replace(/"/g, '&quot;');
 }
 
-export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
+export function buildSFuncNode({ fName = '', scopeName = '', dimension = 'coding' } = {}) {
     callNodeCounter++;
-    const initialScope = (scopeName || 'Global').trim() || 'Global';
+    const dim = String(dimension || '').trim().toLowerCase() === 'gpu' ? 'gpu' : 'coding';
+    const isGpu = dim === 'gpu';
+    const defaultScope = isGpu ? 'GPU' : 'Global';
+    const initialScope = (scopeName || defaultScope).trim() || defaultScope;
     const nodeEl = document.createElement('div');
     const nodeId = generateNodeId('sfunc');
-    nodeEl.className = 'bp-node call-node';
+    nodeEl.className = `bp-node call-node${isGpu ? ' gpu-dim-node' : ''}`;
     nodeEl.dataset.nodeId = nodeId;
+    nodeEl.dataset.dimension = dim;
 
     nodeEl.innerHTML = `
         <div class="bp-header">
@@ -42,7 +48,8 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
                       data-pin-name="exec_in"
                       title="Input Run Signal"></span>
                 <span class="exec-pin"></span>
-                <span class="sfunc-node-title">Function Call #${callNodeCounter}</span>
+                <span class="sfunc-node-title">${isGpu ? `GPU Function Call #${callNodeCounter}` : `Function Call #${callNodeCounter}`}</span>
+                ${isGpu ? '<span class="ws-dim-badge is-gpu">GPU</span>' : ''}
                 <span class="node-scope-wrap" title="Caller Scope ID">S:<input type="number" class="node-scope-inp" min="0" value="${getGlobalScope()}"></span>
             </div>
             <div class="lspace-header-actions">
@@ -70,21 +77,26 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
         <div class="bp-body">
             <div class="pin-row">
                 <label class="pin-label">
-                    <span class="pin-label-left"><span class="pin-dot"></span>Scope (Space Priority)</span>
-                    <span class="pin-type-badge sfunc-scope-badge">global / priority</span>
+                    <span class="pin-label-left"><span class="pin-dot"></span>Space</span>
+                    <span class="pin-type-badge sfunc-scope-badge">global / struct</span>
                 </label>
-                <div class="sfunc-picker">
-                    <input type="text" class="inp-sfunc-scope" placeholder="Global or Local1, Local2..." value="${escapeHtml(initialScope)}" autocomplete="off">
+                <div class="param-wire-row sfunc-search-wrap">
+                    <span class="wire-pin wire-pin--data wire-in"
+                          data-pin="in"
+                          data-pin-kind="data"
+                          data-pin-name="space_in"
+                          title="Space / Struct"></span>
+                    <input type="text" class="inp-sfunc-scope" placeholder="Space or Struct" value="${escapeHtml(initialScope)}" autocomplete="off">
                     <div class="sfunc-dropdown sfunc-scope-dropdown hidden"></div>
                 </div>
             </div>
             <div class="pin-row">
                 <label class="pin-label">
                     <span class="pin-label-left"><span class="pin-dot"></span>FName</span>
-                    <span class="pin-type-badge sfunc-sig-badge">search function</span>
+                    <span class="pin-type-badge sfunc-sig-badge">function</span>
                 </label>
                 <div class="sfunc-picker">
-                    <input type="text" class="inp-fname" placeholder="Search sFunc or Code Node fn..." value="${escapeHtml(fName)}" autocomplete="off">
+                    <input type="text" class="inp-fname" placeholder="Function name" value="${escapeHtml(fName)}" autocomplete="off">
                     <div class="sfunc-dropdown sfunc-fn-dropdown hidden"></div>
                 </div>
             </div>
@@ -104,6 +116,7 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
     let selectedCodeNode = '';
 
     const titleEl = nodeEl.querySelector('.sfunc-node-title');
+    const spaceInPin = nodeEl.querySelector('.wire-pin[data-pin-name="space_in"]');
     const scopeInput = nodeEl.querySelector('.inp-sfunc-scope');
     const callerScopeInp = nodeEl.querySelector('.node-scope-inp');
     const unsubScope = bindHeaderScopeInput(callerScopeInp);
@@ -119,10 +132,12 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
     const responseBox = nodeEl.querySelector('.response-box');
     const customParamsBox = nodeEl.querySelector('.sfunc-custom-params');
 
+    const matchesNodeDim = (fn) => ((fn?.Dimension || 'coding').toLowerCase() === dim);
+
     const findMatchingFunc = (cleanName) => {
-        const sf = getRegisteredSFuncs().find(fn => fn.Name === cleanName);
+        const sf = getRegisteredSFuncs().find(fn => fn.Name === cleanName && matchesNodeDim(fn));
         if (sf) return { kind: 'sfunc', meta: sf };
-        const allCustom = getRegisteredCustomFuncs().filter(fn => fn.Name === cleanName);
+        const allCustom = getRegisteredCustomFuncs().filter(fn => fn.Name === cleanName && matchesNodeDim(fn));
         if (allCustom.length === 0) return null;
         if (selectedCodeNode) {
             const exactMod = allCustom.find(fn => fn.CodeNode === selectedCodeNode);
@@ -165,17 +180,21 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
         }).join('');
     };
 
-    const effectiveScope = () => scopeInput.value.trim() || 'Global';
+    const effectiveScope = () => scopeInput.value.trim() || defaultScope;
 
     const updateScopeBadge = (raw) => {
         const list = parseSpacePriorityList(raw);
         if (list.length > 1) {
-            scopeBadge.textContent = `${list.length} spaces`;
+            scopeBadge.textContent = `${list.length} targets`;
             return;
         }
         const first = list[0];
         const match = getCachedVarSpaces().find(s => s.Name === first);
-        scopeBadge.textContent = match ? (match.Global ? 'global' : 'local') : (first === 'Global' ? 'global' : 'local');
+        if (match?.IsStruct) {
+            scopeBadge.textContent = `struct:${match.ParentStruct || 'Struct'}`;
+            return;
+        }
+        scopeBadge.textContent = match ? (match.Global ? 'global' : 'local') : (first === 'Global' ? 'global' : 'local / struct');
     };
 
     const updateHeaderAndBadge = (name) => {
@@ -216,17 +235,17 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
     };
 
     const renderFnDropdown = (query = fnameInput.value) => {
-        const q = query.trim().toLowerCase();
-        const sfuncs = getRegisteredSFuncs().map(fn => ({ ...fn, __kind: 'sfunc' }));
-        const cfuncs = getRegisteredCustomFuncs().map(fn => ({ ...fn, __kind: 'custom' }));
+        const sfuncs = getRegisteredSFuncs().filter(matchesNodeDim).map(fn => ({ ...fn, __kind: 'sfunc' }));
+        const cfuncs = getRegisteredCustomFuncs().filter(matchesNodeDim).map(fn => ({ ...fn, __kind: 'custom' }));
         const all = [...sfuncs, ...cfuncs];
-        currentFnMatches = all.filter(fn =>
-            fn.Name.toLowerCase().includes(q) ||
-            (fn.Group || '').toLowerCase().includes(q) ||
-            (fn.CodeNode || '').toLowerCase().includes(q) ||
-            (fn.Type || '').toLowerCase().includes(q) ||
-            (fn.Import || '').toLowerCase().includes(q)
-        );
+        const ranked = rankFuzzyItems(all, query, (fn) => [
+            { text: fn.Name, weight: 1.4 },
+            { text: fn.Group, weight: 1.05 },
+            { text: fn.CodeNode, weight: 1.05 },
+            { text: fn.Type, weight: 0.85 },
+            { text: fn.Import, weight: 0.8 }
+        ]);
+        currentFnMatches = ranked.map(r => r.item);
 
         if (activeFnIdx >= currentFnMatches.length) activeFnIdx = 0;
 
@@ -235,12 +254,14 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
             return;
         }
 
-        fnDropdown.innerHTML = currentFnMatches.map((fn, idx) => {
+        fnDropdown.innerHTML = ranked.map(({ item: fn, matchKind }, idx) => {
             const grp = fn.__kind === 'custom' ? (fn.CodeNode || 'Custom') : fn.Group;
             const badgeText = fn.__kind === 'custom' ? `Custom • ${fn.Type || 'void'}` : `${fn.Type}${fn.Import ? `(${fn.Import})` : ''}`;
+            const pill = matchKind === 'spell' ? ` <span class="search-match-pill">~Spell</span>`
+                : (matchKind === 'fuzzy' || matchKind === 'related') ? ` <span class="search-match-pill is-related">Related</span>` : '';
             return `
                 <div class="sfunc-option ${idx === activeFnIdx ? 'active' : ''}" data-index="${idx}">
-                    <span class="sfunc-option-name">${escapeHtml(fn.Name)}${grp ? ` <span class="search-group-pill">${escapeHtml(grp)}</span>` : ''}</span>
+                    <span class="sfunc-option-name">${escapeHtml(fn.Name)}${grp ? ` <span class="search-group-pill">${escapeHtml(grp)}</span>` : ''}${pill}</span>
                     <span class="sfunc-option-meta">${escapeHtml(badgeText)}</span>
                 </div>
             `;
@@ -270,6 +291,28 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
     };
     const unsubscribe = subscribeSFuncs(refreshFnListUi);
     const unsubscribeCustom = subscribeCustomFuncs(refreshFnListUi);
+
+    const syncWiredSpacePreview = () => {
+        if (!spaceInPin?.dataset.connectedFromId) {
+            scopeInput.readOnly = false;
+            updateScopeBadge(scopeInput.value);
+            return;
+        }
+        const wiredVal = String(readInputPinValue(spaceInPin, '') ?? '').trim();
+        const spaces = getCachedVarSpaces();
+        const matched = spaces.find(s => (wiredVal && (s.Address === wiredVal || s.Name === wiredVal)));
+        if (matched) {
+            storedLAdress = matched.Address || storedLAdress;
+            scopeInput.value = matched.Name;
+            scopeInput.readOnly = true;
+            scopeBadge.textContent = matched.IsStruct ? `ptr → ${matched.Name} (${matched.ParentStruct})` : `ptr → ${matched.Name}`;
+        } else if (wiredVal) {
+            scopeBadge.textContent = `ptr → ${wiredVal}`;
+        }
+    };
+    nodeEl.addEventListener('wire-connection-change', (ev) => {
+        if (ev?.detail?.inPin === spaceInPin) syncWiredSpacePreview();
+    });
 
     updateScopeBadge(initialScope);
     updateHeaderAndBadge(fName);
@@ -302,8 +345,9 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
             renderFnDropdown(fnameInput.value);
         } else if (e.key === 'Enter' && currentFnMatches.length > 0) {
             e.preventDefault();
+            e.stopPropagation();
             const chosen = currentFnMatches[activeFnIdx];
-            if (chosen) selectFunction(chosen.Name);
+            if (chosen) selectFunction(chosen.Name, chosen.__kind === 'custom' ? (chosen.CodeNode || '') : '');
         }
     });
 
@@ -332,6 +376,75 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
         };
 
         try {
+            responseBox.style.color = '#fbbf24';
+            responseBox.textContent = `Checking code updates for ${fNameRaw}...`;
+            const depCheck = await ensureNodesCompiledForCall({
+                dimension: dim,
+                targetKind: 'sFunc',
+                funcName: fNameRaw,
+                codeNodeName: selectedCodeNode || ''
+            });
+            if (signal && isCycleStopped(cycleId, runEpoch)) return false;
+            if (!depCheck.ok) {
+                timingEl.textContent = '⏱ Compile Error';
+                responseBox.style.color = '#f87171';
+                responseBox.textContent = depCheck.error;
+                return failNode(depCheck.error);
+            }
+
+            if (isGpu) {
+                const hitGpu = findMatchingFunc(fNameRaw);
+                const argInputs = Array.from(customParamsBox.querySelectorAll('.inp-sfunc-arg'));
+                const paraValues = argInputs.map((inp, idx) => {
+                    const argPin = customParamsBox.querySelector(`.wire-pin[data-pin-name="arg_${idx}"]`);
+                    if (argPin?.dataset.connectedFromId) {
+                        const wiredVal = readInputPinValue(argPin, inp.value.trim());
+                        const strVal = String(wiredVal ?? '');
+                        inp.value = strVal;
+                        return strVal.trim();
+                    }
+                    return inp.value.trim();
+                });
+                const gsz = signal?.gpuGrid?.globalSize || 1;
+                const lsz = signal?.gpuGrid?.localSize || 0;
+                const modName = hitGpu?.meta?.CodeNode || selectedCodeNode || '';
+                const gUrl = `app://func?Call=gpu&CMD=runFunc&FName=${encodeURIComponent(fNameRaw)}&CodeNode=${encodeURIComponent(modName)}&para=${encodeURIComponent(`{${paraValues.join(', ')}}`)}&Global=${gsz}&Local=${lsz}`;
+
+                responseBox.style.color = '#fbbf24';
+                responseBox.textContent = `Running GPU ${fNameRaw} (${gsz} threads)...`;
+                const gRes = await fetch(gUrl);
+                const gText = (await gRes.text()).trim();
+                const elapsed = (performance.now() - t0).toFixed(2);
+                if (signal && isCycleStopped(cycleId, runEpoch)) return false;
+
+                timingEl.textContent = `⏱ C#${cycleId} • ${elapsed} ms`;
+                const isErr = !gRes.ok || isBackendErrorText(gText);
+                if (!isErr) {
+                    returnSnapshot = gText;
+                    if (returnOutPin) returnOutPin.dataset.storedValue = returnSnapshot;
+                    returnBadge.textContent = returnSnapshot !== '' ? `Ret: ${returnSnapshot}` : 'Ret: void';
+                    responseBox.style.color = '#4ade80';
+                    responseBox.textContent = returnSnapshot !== '' ? returnSnapshot : '(void)';
+                    fetchVarSpaces();
+                    endWork(workToken);
+                    await emitSignal(nodeId, 'exec_out', {
+                        runEpoch,
+                        cycleId,
+                        threadId,
+                        canvas: nodeEl._flowCanvas || signal?.canvas,
+                        active: true,
+                        value: returnSnapshot,
+                        gpuGrid: signal?.gpuGrid,
+                        returnCollector: signal?.returnCollector,
+                        isRemoteDimension: signal?.isRemoteDimension
+                    });
+                    return true;
+                }
+                responseBox.style.color = '#f87171';
+                responseBox.textContent = gText || 'GPU call failed.';
+                return failNode(gText || 'GPU function call failed.');
+            }
+
             const callerScope = Math.max(0, parseInt(callerScopeInp?.value || '1', 10) || 0);
             const hit = findMatchingFunc(fNameRaw);
             if (hit?.kind === 'custom') {
@@ -374,7 +487,16 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
                     responseBox.style.color = '#4ade80';
                     responseBox.textContent = returnSnapshot !== '' ? returnSnapshot : '(void)';
                     endWork(workToken);
-                    await emitSignal(nodeId, 'exec_out', { runEpoch, cycleId, threadId, active: true, value: returnSnapshot });
+                    await emitSignal(nodeId, 'exec_out', {
+                        runEpoch,
+                        cycleId,
+                        threadId,
+                        canvas: nodeEl._flowCanvas || signal?.canvas,
+                        active: true,
+                        value: returnSnapshot,
+                        returnCollector: signal?.returnCollector,
+                        isRemoteDimension: signal?.isRemoteDimension
+                    });
                     return true;
                 }
                 responseBox.style.color = '#f87171';
@@ -382,12 +504,41 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
                 return failNode(cText || 'Custom function call failed.');
             }
 
-            const varPrioList = parseSpacePriorityList(spaceName);
-            const varPrioStr = varPrioList.join(', ');
+            let varPrioList = parseSpacePriorityList(spaceName);
+            let varPrioStr = varPrioList.join(', ');
+            let wiredPointerOverride = '';
+
+            if (spaceInPin?.dataset.connectedFromId) {
+                const wiredVal = String(readInputPinValue(spaceInPin, '') ?? '').trim();
+                if (wiredVal) {
+                    const spaces = await fetchVarSpaces();
+                    const ptrMatch = spaces.find(s => s.Address === wiredVal || s.Name === wiredVal);
+                    if (ptrMatch) {
+                        wiredPointerOverride = ptrMatch.Address || '';
+                        const rest = varPrioList.filter(s => s !== ptrMatch.Name);
+                        varPrioList = [ptrMatch.Name, ...rest];
+                        varPrioStr = varPrioList.join(', ');
+                        scopeInput.value = ptrMatch.Name;
+                        syncWiredSpacePreview();
+                    } else if (/^\d{4,}$/.test(wiredVal)) {
+                        wiredPointerOverride = wiredVal;
+                    } else {
+                        const rest = varPrioList.filter(s => s !== wiredVal);
+                        varPrioList = [wiredVal, ...rest];
+                        varPrioStr = varPrioList.join(', ');
+                    }
+                }
+            }
+
             responseBox.style.color = '#fbbf24';
             responseBox.textContent = `Resolving ${varPrioStr} (${threadId})...`;
 
-            const resolved = await resolvePrimarySpaceAddress(varPrioList, { fetchVarSpaces, getCachedVarSpaces });
+            let resolved;
+            if (wiredPointerOverride) {
+                resolved = { primaryName: varPrioList[0] || 'Pointer', addr: wiredPointerOverride };
+            } else {
+                resolved = await resolvePrimarySpaceAddress(varPrioList, { fetchVarSpaces, getCachedVarSpaces });
+            }
             if (signal && isCycleStopped(cycleId, runEpoch)) return false;
 
             if (!resolved.addr || resolved.addr.toLowerCase() === 'fail') {
@@ -423,8 +574,11 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
                     runEpoch,
                     cycleId,
                     threadId,
+                    canvas: nodeEl._flowCanvas || signal?.canvas,
                     active: true,
-                    value: returnSnapshot
+                    value: returnSnapshot,
+                    returnCollector: signal?.returnCollector,
+                    isRemoteDimension: signal?.isRemoteDimension
                 });
                 return true;
             }
@@ -447,6 +601,7 @@ export function buildSFuncNode({ fName = '', scopeName = 'Global' } = {}) {
     registerNode(nodeId, nodeEl, {
         getData: () => ({
             nodeType: 'sFuncCall',
+            dimension: dim,
             index: callNodeCounter,
             fName: fnameInput.value.trim(),
             codeNode: selectedCodeNode || findMatchingFunc(fnameInput.value.trim())?.meta?.CodeNode || '',

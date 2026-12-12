@@ -259,26 +259,47 @@ FLY_JIT_API FlyJitHandle FlyJit_Create(const char* resourceDir, char* errBuf, si
     ctx->systemIncludeDirs = discoverWindowsSystemIncludes();
 #endif
 
-    // Allow JIT code to resolve symbols from the current process (CRT/math/etc.)
-    auto genExp = llvm::orc::DynamicLibrarySearchGenerator::GetForCurrentProcess(
-        ctx->jit->getDataLayout().getGlobalPrefix()
-    );
-    if (!genExp) {
-        writeError(errBuf, errBufSize, llvm::toString(genExp.takeError()));
-        return nullptr;
-    }
-    ctx->jit->getMainJITDylib().addGenerator(std::move(*genExp));
-
 #if defined(_WIN32)
-    // Expose standard Windows CRT/STL DLLs and C++ allocator operators to JIT modules
-    for (const char* dll : { "ucrtbase.dll", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "kernel32.dll" }) {
-        if (auto gen = llvm::orc::DynamicLibrarySearchGenerator::Load(
-                dll, ctx->jit->getDataLayout().getGlobalPrefix())) {
-            ctx->jit->getMainJITDylib().addGenerator(std::move(*gen));
-        } else {
-            llvm::consumeError(gen.takeError());
-        }
-    }
+    static auto* s_ucrt = LoadLibraryA("ucrtbase.dll");
+    using MallocFn = void*(*)(size_t);
+    using FreeFn = void(*)(void*);
+    using AlignedMallocFn = void*(*)(size_t, size_t);
+    using AlignedFreeFn = void(*)(void*);
+    static auto s_mallocFn = reinterpret_cast<MallocFn>(s_ucrt ? GetProcAddress(s_ucrt, "malloc") : nullptr);
+    static auto s_freeFn = reinterpret_cast<FreeFn>(s_ucrt ? GetProcAddress(s_ucrt, "free") : nullptr);
+    static auto s_alignedMallocFn = reinterpret_cast<AlignedMallocFn>(s_ucrt ? GetProcAddress(s_ucrt, "_aligned_malloc") : nullptr);
+    static auto s_alignedFreeFn = reinterpret_cast<AlignedFreeFn>(s_ucrt ? GetProcAddress(s_ucrt, "_aligned_free") : nullptr);
+    auto jitNew = +[](size_t sz) -> void* {
+        if (s_mallocFn) return s_mallocFn(sz ? sz : 1);
+        return ::operator new(sz);
+    };
+    auto jitDel = +[](void* p) noexcept -> void {
+        if (!p) return;
+        if (s_freeFn) { s_freeFn(p); return; }
+        ::operator delete(p);
+    };
+    auto jitDelSz = +[](void* p, size_t) noexcept -> void {
+        if (!p) return;
+        if (s_freeFn) { s_freeFn(p); return; }
+        ::operator delete(p);
+    };
+    auto jitNewAlign = +[](size_t sz, size_t align) -> void* {
+        if (s_alignedMallocFn) return s_alignedMallocFn(sz ? sz : 1, align < sizeof(void*) ? sizeof(void*) : align);
+        if (s_mallocFn) return s_mallocFn(sz ? sz : 1);
+        return ::operator new(sz);
+    };
+    auto jitDelAlign = +[](void* p, size_t) noexcept -> void {
+        if (!p) return;
+        if (s_alignedFreeFn) { s_alignedFreeFn(p); return; }
+        if (s_freeFn) { s_freeFn(p); return; }
+        ::operator delete(p);
+    };
+    auto jitDelAlignSz = +[](void* p, size_t, size_t) noexcept -> void {
+        if (!p) return;
+        if (s_alignedFreeFn) { s_alignedFreeFn(p); return; }
+        if (s_freeFn) { s_freeFn(p); return; }
+        ::operator delete(p);
+    };
 
     llvm::orc::SymbolMap runtimeSyms;
     auto& es = ctx->jit->getExecutionSession();
@@ -288,17 +309,48 @@ FLY_JIT_API FlyJitHandle FlyJit_Create(const char* resourceDir, char* errBuf, si
             llvm::JITSymbolFlags::Exported
         );
     };
-    addSym("??2@YAPEAX_K@Z", reinterpret_cast<void*>(static_cast<void*(*)(size_t)>(&::operator new)));
-    addSym("??_U@YAPEAX_K@Z", reinterpret_cast<void*>(static_cast<void*(*)(size_t)>(&::operator new[])));
-    addSym("??3@YAXPEAX@Z", reinterpret_cast<void*>(static_cast<void(*)(void*)>(&::operator delete)));
-    addSym("??3@YAXPEAX_K@Z", reinterpret_cast<void*>(static_cast<void(*)(void*, size_t)>(&::operator delete)));
-    addSym("??_V@YAXPEAX@Z", reinterpret_cast<void*>(static_cast<void(*)(void*)>(&::operator delete[])));
-    addSym("??_V@YAXPEAX_K@Z", reinterpret_cast<void*>(static_cast<void(*)(void*, size_t)>(&::operator delete[])));
+    // Route all JIT C++ heap allocations to ucrtbase.dll so they match msvcp140.dll and avoid msvcrt.dll mismatch
+    addSym("??2@YAPEAX_K@Z", reinterpret_cast<void*>(jitNew));
+    addSym("??_U@YAPEAX_K@Z", reinterpret_cast<void*>(jitNew));
+    addSym("??2@YAPEAX_KAEBUnothrow_t@std@@@Z", reinterpret_cast<void*>(jitNew));
+    addSym("??_U@YAPEAX_KAEBUnothrow_t@std@@@Z", reinterpret_cast<void*>(jitNew));
+    addSym("??3@YAXPEAX@Z", reinterpret_cast<void*>(jitDel));
+    addSym("??3@YAXPEAX_K@Z", reinterpret_cast<void*>(jitDelSz));
+    addSym("??_V@YAXPEAX@Z", reinterpret_cast<void*>(jitDel));
+    addSym("??_V@YAXPEAX_K@Z", reinterpret_cast<void*>(jitDelSz));
+    addSym("??3@YAXPEAXAEBUnothrow_t@std@@@Z", reinterpret_cast<void*>(jitDel));
+    addSym("??_V@YAXPEAXAEBUnothrow_t@std@@@Z", reinterpret_cast<void*>(jitDel));
+    addSym("??2@YAPEAX_KW4align_val_t@std@@@Z", reinterpret_cast<void*>(jitNewAlign));
+    addSym("??_U@YAPEAX_KW4align_val_t@std@@@Z", reinterpret_cast<void*>(jitNewAlign));
+    addSym("??3@YAXPEAXW4align_val_t@std@@@Z", reinterpret_cast<void*>(jitDelAlign));
+    addSym("??3@YAXPEAX_KW4align_val_t@std@@@Z", reinterpret_cast<void*>(jitDelAlignSz));
+    addSym("??_V@YAXPEAXW4align_val_t@std@@@Z", reinterpret_cast<void*>(jitDelAlign));
+    addSym("??_V@YAXPEAX_KW4align_val_t@std@@@Z", reinterpret_cast<void*>(jitDelAlignSz));
     addSym("??_7type_info@@6B@", *reinterpret_cast<void* const*>(&typeid(int)));
     if (auto err = ctx->jit->getMainJITDylib().define(llvm::orc::absoluteSymbols(std::move(runtimeSyms)))) {
         llvm::consumeError(std::move(err));
     }
+
+    // Expose standard Windows CRT/STL DLLs before GetForCurrentProcess so ucrtbase takes precedence over msvcrt.dll
+    for (const char* dll : { "ucrtbase.dll", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "kernel32.dll" }) {
+        if (auto gen = llvm::orc::DynamicLibrarySearchGenerator::Load(
+                dll, ctx->jit->getDataLayout().getGlobalPrefix())) {
+            ctx->jit->getMainJITDylib().addGenerator(std::move(*gen));
+        } else {
+            llvm::consumeError(gen.takeError());
+        }
+    }
 #endif
+
+    // Allow JIT code to resolve host symbols (e.g. Flow++ helpers) after explicit CRT/STL DLLs
+    auto genExp = llvm::orc::DynamicLibrarySearchGenerator::GetForCurrentProcess(
+        ctx->jit->getDataLayout().getGlobalPrefix()
+    );
+    if (!genExp) {
+        writeError(errBuf, errBufSize, llvm::toString(genExp.takeError()));
+        return nullptr;
+    }
+    ctx->jit->getMainJITDylib().addGenerator(std::move(*genExp));
 
     writeError(errBuf, errBufSize, "");
     return ctx.release();
@@ -480,15 +532,15 @@ static llvm::orc::JITDylib* compileUnitIntoDylib(
     }
     llvm::orc::JITDylib& jd = *jdExp;
 
-    auto genExp = llvm::orc::DynamicLibrarySearchGenerator::GetForCurrentProcess(
-        ctx->jit->getDataLayout().getGlobalPrefix()
-    );
-    if (!genExp) {
-        writeError(errBuf, errBufSize, llvm::toString(genExp.takeError()));
-        return nullptr;
+    // Search MainJITDylib (runtimeSyms + ucrtbase/msvcp140) BEFORE ProcessSymbols so msvcrt.dll cannot shadow new/delete/CRT
+    llvm::orc::JITDylibSearchOrder order;
+    order.push_back({ &ctx->jit->getMainJITDylib(), llvm::orc::JITDylibLookupFlags::MatchExportedSymbolsOnly });
+    for (const auto& entry : ctx->jit->defaultLinkOrder()) {
+        if (entry.first != &ctx->jit->getMainJITDylib()) {
+            order.push_back(entry);
+        }
     }
-    jd.addGenerator(std::move(*genExp));
-    jd.addToLinkOrder(ctx->jit->getMainJITDylib());
+    jd.setLinkOrder(std::move(order), true);
 
     llvm::orc::ThreadSafeContext tsCtx(std::move(llvmCtx));
     llvm::orc::ThreadSafeModule tsm(std::move(mod), tsCtx);

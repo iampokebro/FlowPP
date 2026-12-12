@@ -6,8 +6,10 @@ extern CefRefPtr<NanoClient> client;
 
 inline constexpr UINT WM_APP_WIN_DRAG  = WM_APP + 101;
 inline constexpr UINT WM_APP_WIN_MIN   = WM_APP + 102;
-inline constexpr UINT WM_APP_WIN_MAX   = WM_APP + 103;
-inline constexpr UINT WM_APP_WIN_CLOSE = WM_APP + 104;
+inline constexpr UINT WM_APP_WIN_MAX       = WM_APP + 103;
+inline constexpr UINT WM_APP_WIN_CLOSE     = WM_APP + 104;
+inline constexpr UINT WM_APP_WIN_MAX_FORCE = WM_APP + 105;
+inline constexpr UINT WM_APP_WIN_LAUNCHER  = WM_APP + 106;
 
 inline HWND g_mainWindow = nullptr;
 

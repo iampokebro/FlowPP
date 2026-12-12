@@ -4,19 +4,21 @@ const MAX_ZOOM = 2.5;
 
 export class GraphCanvas {
     constructor(viewportId, worldCanvasId, optsOrCallback = null) {
-        this.viewport = document.getElementById(viewportId);
-        this.worldCanvas = document.getElementById(worldCanvasId);
+        this.viewport = typeof viewportId === 'string' ? document.getElementById(viewportId) : viewportId;
+        this.worldCanvas = typeof worldCanvasId === 'string' ? document.getElementById(worldCanvasId) : worldCanvasId;
         if (typeof optsOrCallback === 'function') {
             this.onZoomChange = optsOrCallback;
             this.onDropWireOnBlank = null;
             this.onInvalidWire = null;
             this.onWireSpliced = null;
+            this.isSubCanvas = false;
         } else {
             const opts = optsOrCallback || {};
             this.onZoomChange = opts.onZoomChange || null;
             this.onDropWireOnBlank = opts.onDropWireOnBlank || null;
             this.onInvalidWire = opts.onInvalidWire || null;
             this.onWireSpliced = opts.onWireSpliced || null;
+            this.isSubCanvas = Boolean(opts.isSubCanvas);
         }
 
         this.spliceWireOnDrop = true;
@@ -143,8 +145,13 @@ export class GraphCanvas {
         }
     }
 
+    getAncestorScale() {
+        const rect = this.viewport.getBoundingClientRect();
+        return this.viewport.offsetWidth > 0 ? (rect.width / this.viewport.offsetWidth) : 1;
+    }
+
     initPanEvents() {
-        window.addEventListener('mousemove', (e) => {
+        this._onWinMouseMove = (e) => {
             this.lastMouseClientX = e.clientX;
             this.lastMouseClientY = e.clientY;
 
@@ -168,23 +175,28 @@ export class GraphCanvas {
             }
 
             if (!this.isPanning) return;
-            this.panX = e.clientX - this.panStartX;
-            this.panY = e.clientY - this.panStartY;
+            const scale = this.getAncestorScale();
+            this.panX = this.panOriginX + (e.clientX - this.panStartClientX) / scale;
+            this.panY = this.panOriginY + (e.clientY - this.panStartClientY) / scale;
             this.targetPanX = this.panX;
             this.targetPanY = this.panY;
             this.updateTransform();
-        });
+        };
+        window.addEventListener('mousemove', this._onWinMouseMove);
 
         this.viewport.addEventListener('mousedown', (e) => {
+            if (this.isSubCanvas) e.stopPropagation();
             if (e.target !== this.viewport && e.target !== this.worldCanvas) return;
             this.clearSelectedWire();
             this.cancelZoomAnimation();
             this.isPanning = true;
-            this.panStartX = e.clientX - this.panX;
-            this.panStartY = e.clientY - this.panY;
+            this.panStartClientX = e.clientX;
+            this.panStartClientY = e.clientY;
+            this.panOriginX = this.panX;
+            this.panOriginY = this.panY;
         });
 
-        window.addEventListener('mouseup', (e) => {
+        this._onWinMouseUp = (e) => {
             this.isPanning = false;
 
             if (this.dragNode) {
@@ -204,8 +216,12 @@ export class GraphCanvas {
             this.dragWire = null;
 
             const targetPin = e.target.closest?.('.wire-pin');
-            if (targetPin && dragInfo.fromPin !== targetPin) {
+            if (targetPin && dragInfo.fromPin !== targetPin && targetPin.closest('.world-canvas') === this.worldCanvas) {
                 this.createWire(dragInfo.fromPin, targetPin);
+                return;
+            }
+            if (targetPin && targetPin.closest('.world-canvas') !== this.worldCanvas) {
+                this.onInvalidWire?.('Blocked: Cannot connect across Graph Function boundary.');
                 return;
             }
 
@@ -213,27 +229,30 @@ export class GraphCanvas {
                 (e.clientX ?? dragInfo.startClientX) - dragInfo.startClientX,
                 (e.clientY ?? dragInfo.startClientY) - dragInfo.startClientY
             );
-            if (movedDist > 8 && !e.target.closest?.('.bp-node')) {
-                const worldPos = this.clientToWorld(e.clientX, e.clientY);
-                this.onDropWireOnBlank?.({
-                    fromPin: dragInfo.fromPin,
-                    worldPos,
-                    clientX: e.clientX,
-                    clientY: e.clientY
-                });
+            if (movedDist > 8 && !e.target.closest?.('.bp-node:not(.gf-area-node)')) {
+                if (this.viewport.contains(e.target) || !this.isSubCanvas) {
+                    const worldPos = this.clientToWorld(e.clientX, e.clientY);
+                    this.onDropWireOnBlank?.({
+                        fromPin: dragInfo.fromPin,
+                        worldPos,
+                        clientX: e.clientX,
+                        clientY: e.clientY
+                    });
+                }
             }
-        });
+        };
+        window.addEventListener('mouseup', this._onWinMouseUp);
     }
 
     initDragEvents() {
         // Single delegated drag handler on worldCanvas avoids per-node global listeners
         this.worldCanvas.addEventListener('mousedown', (e) => {
             const nodeEl = e.target.closest?.('.bp-node');
-            if (!nodeEl) return;
+            if (!nodeEl || nodeEl.closest('.world-canvas') !== this.worldCanvas) return;
             this.bringToFront(nodeEl);
 
             const header = e.target.closest?.('.bp-header');
-            if (!header || nodeEl.classList.contains('init-node--fullscreen')) return;
+            if (!header || header.closest('.bp-node') !== nodeEl || nodeEl.classList.contains('init-node--fullscreen')) return;
             if (e.target.closest('.btn-remove, .btn-ide-win, .wire-pin, button, input, select')) return;
 
             e.stopPropagation();
@@ -259,13 +278,15 @@ export class GraphCanvas {
     }
 
     canScrollInsideTarget(target) {
-        const scrollable = target?.closest?.('textarea, .response-box, .lspace-response-box, .search-results, .sfunc-dropdown');
+        const scrollable = target?.closest?.('textarea, .response-box, .lspace-response-box, .search-results, .sfunc-dropdown, .mviz-table-scroll');
         if (!scrollable) return false;
-        return scrollable.scrollHeight > scrollable.clientHeight + 1;
+        return scrollable.scrollHeight > scrollable.clientHeight + 1 ||
+            scrollable.scrollWidth > scrollable.clientWidth + 1;
     }
 
     initZoomEvents() {
         this.viewport.addEventListener('wheel', (e) => {
+            if (this.isSubCanvas) e.stopPropagation();
             if (!e.ctrlKey && this.canScrollInsideTarget(e.target)) {
                 return;
             }
@@ -274,21 +295,24 @@ export class GraphCanvas {
             this.zoomAt(this.targetZoom * factor, e.clientX, e.clientY, true);
         }, { passive: false });
 
-        window.addEventListener('keydown', (e) => {
-            if (!e.ctrlKey) return;
-            const cx = window.innerWidth / 2;
-            const cy = window.innerHeight / 2;
-            if (e.key === '=' || e.key === '+') {
-                e.preventDefault();
-                this.zoomAt(this.targetZoom * 1.15, cx, cy, true);
-            } else if (e.key === '-') {
-                e.preventDefault();
-                this.zoomAt(this.targetZoom / 1.15, cx, cy, true);
-            } else if (e.key === '0') {
-                e.preventDefault();
-                this.resetZoom();
-            }
-        });
+        if (!this.isSubCanvas) {
+            this._onZoomKey = (e) => {
+                if (!e.ctrlKey) return;
+                const cx = window.innerWidth / 2;
+                const cy = window.innerHeight / 2;
+                if (e.key === '=' || e.key === '+') {
+                    e.preventDefault();
+                    this.zoomAt(this.targetZoom * 1.15, cx, cy, true);
+                } else if (e.key === '-') {
+                    e.preventDefault();
+                    this.zoomAt(this.targetZoom / 1.15, cx, cy, true);
+                } else if (e.key === '0') {
+                    e.preventDefault();
+                    this.resetZoom();
+                }
+            };
+            window.addEventListener('keydown', this._onZoomKey);
+        }
     }
 
     cancelZoomAnimation() {
@@ -304,8 +328,9 @@ export class GraphCanvas {
     zoomAt(nextZoom, clientX, clientY, animate = true) {
         const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom));
         const rect = this.viewport.getBoundingClientRect();
-        const vx = clientX - rect.left;
-        const vy = clientY - rect.top;
+        const scale = this.getAncestorScale();
+        const vx = (clientX - rect.left) / scale;
+        const vy = (clientY - rect.top) / scale;
 
         // Anchor zoom around the world point currently under (vx, vy)
         const worldX = (vx - this.targetPanX) / this.targetZoom;
@@ -362,7 +387,7 @@ export class GraphCanvas {
     initWireEvents() {
         this.worldCanvas.addEventListener('mousedown', (e) => {
             const pin = e.target.closest?.('.wire-pin');
-            if (!pin) return;
+            if (!pin || pin.closest('.world-canvas') !== this.worldCanvas) return;
             e.stopPropagation();
             this.clearSelectedWire();
             const start = this.getPinWorldCenter(pin);
@@ -377,7 +402,7 @@ export class GraphCanvas {
             this.previewPath.setAttribute('d', this.makeBezier(start, start));
         });
 
-        window.addEventListener('keydown', (e) => {
+        this._onWireKey = (e) => {
             if (e.code !== 'Space' || !this.selectedWireId) return;
             const tag = document.activeElement?.tagName?.toLowerCase();
             if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
@@ -386,14 +411,24 @@ export class GraphCanvas {
             e.stopImmediatePropagation();
             this.removeWire(this.selectedWireId);
             this.selectedWireId = null;
-        }, true);
+        };
+        window.addEventListener('keydown', this._onWireKey, true);
+    }
+
+    destroy() {
+        if (this._onWinMouseMove) window.removeEventListener('mousemove', this._onWinMouseMove);
+        if (this._onWinMouseUp) window.removeEventListener('mouseup', this._onWinMouseUp);
+        if (this._onZoomKey) window.removeEventListener('keydown', this._onZoomKey);
+        if (this._onWireKey) window.removeEventListener('keydown', this._onWireKey, true);
+        this.nodeObserver?.disconnect();
     }
 
     clientToWorld(clientX, clientY) {
         const rect = this.viewport.getBoundingClientRect();
+        const scale = this.getAncestorScale();
         return {
-            x: (clientX - rect.left - this.panX) / this.zoom,
-            y: (clientY - rect.top - this.panY) / this.zoom
+            x: ((clientX - rect.left) / scale - this.panX) / this.zoom,
+            y: ((clientY - rect.top) / scale - this.panY) / this.zoom
         };
     }
 
@@ -579,6 +614,10 @@ export class GraphCanvas {
         }
 
         if (outPin.closest('.bp-node') === inPin.closest('.bp-node')) return null;
+        if (outPin.closest('.world-canvas') !== this.worldCanvas || inPin.closest('.world-canvas') !== this.worldCanvas) {
+            this.onInvalidWire?.('Blocked: Graph Function pins cannot connect across area boundary.');
+            return null;
+        }
 
         const outKind = outPin.dataset.pinKind || 'data';
         const inKind = inPin.dataset.pinKind || 'data';
@@ -639,6 +678,7 @@ export class GraphCanvas {
 
         this.syncNodeConnectionMetadata(outPin, inPin, true);
         this.updateWires();
+        window.dispatchEvent(new CustomEvent('flowpp:wires-changed'));
         return wire;
     }
 
@@ -669,6 +709,7 @@ export class GraphCanvas {
         this.syncNodeConnectionMetadata(wire.outPin, wire.inPin, false);
         wire.group.remove();
         this.wires.splice(idx, 1);
+        window.dispatchEvent(new CustomEvent('flowpp:wires-changed'));
     }
 
     updateWires() {
@@ -731,8 +772,10 @@ export class GraphCanvas {
     addNode(nodeEl, x, y) {
         nodeEl.style.left = `${x}px`;
         nodeEl.style.top = `${y}px`;
+        nodeEl._flowCanvas = this;
         this.worldCanvas.appendChild(nodeEl);
         this.bringToFront(nodeEl);
         this.updateWires();
+        requestAnimationFrame(() => this.updateWires());
     }
 }

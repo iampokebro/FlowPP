@@ -98,8 +98,8 @@ function highlightWithSearchOverlay(code, query, caseSensitive, currentStart, cu
 }
 
 export function buildIdeEditorMarkup({
-    placeholder = '// Write C++ code...',
-    statusLabel = 'C++23 • LLVM JIT • Spaces: 4'
+    placeholder = '// Code...',
+    statusLabel = 'C++'
 } = {}) {
     return `
         <div class="ide-editor-wrap">

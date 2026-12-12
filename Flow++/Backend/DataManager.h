@@ -10,6 +10,8 @@
 #include "Cores/SmartFunction/StringParser.h"
 #include "Functionlity/LoaderAbstract/LoaderAbstract.h"
 #include "DefinationMaster.h"
+#include "OpenCLRuntime.h"
+#include "StandaloneBuilder.h"
 
 extern std::vector<std::string> LoadFiles;
 extern std::string LocalSaveFile;
@@ -31,6 +33,8 @@ public:
 	void init() {
 		HMF.defineGlobal();
 		HMV.defineGlobal();
+		HMV.defineGpu();
+		LA.appendOpenClGpuBuiltinsIfMissing();
 	}
 
 	void Manage(std::string& querry, std::string& respone) {
@@ -42,9 +46,12 @@ public:
 		else if (Call == "lSpace") LocalSpace(querry, respone, HMV);
 		else if (Call == "lSpaces") listVarSpaces(respone, HMV);
 		else if (Call == "lvSpace") LVarSpace(querry, respone, HMV);
+		else if (Call == "struct") handleStructCommand(querry, respone, HMV);
 		else if (Call == "proj") handleProjectCommand(querry, respone, HSF, LA, LoadFiles, LocalSaveFile, &HMF);
-		else if (Call == "ws") handleWorkspaceCommand(querry, respone);
+		else if (Call == "ws") handleWorkspaceCommand(querry, respone, HSF, HMF, HMV);
+		else if (Call == "gpu") flow_gpu::handleGpuCommand(querry, respone, HMF, HMV);
 		else if (Call == "cNode") handleCodeNodeCommand(querry, respone, HMF, HSF, LA);
+		else if (Call == "gFunc") handleGraphFunctionCommand(querry, respone, HMF, HSF, HMV);
 		else if (Call == "lCFunc") listCustomFunctions(respone);
 		else if (Call == "lineExec") executeLineInstruction(querry, respone, HMV, HSF);
 		else if (Call == "logs") {
@@ -60,6 +67,9 @@ public:
 				}
 				respone = flow_logs::fetchLogsJsonSince(since);
 			}
+		}
+		else if (Call == "build") {
+			flow_build::handleBuildCommand(querry, respone);
 		}
 		else {
 			return;

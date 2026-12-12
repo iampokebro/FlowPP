@@ -9,6 +9,7 @@ export function buildEndNode() {
     const nodeId = generateNodeId('end');
     nodeEl.className = 'bp-node flow-node end-node';
     nodeEl.dataset.nodeId = nodeId;
+    nodeEl.dataset.lockedCore = '1';
 
     nodeEl.innerHTML = `
         <div class="bp-header">
@@ -32,7 +33,6 @@ export function buildEndNode() {
                               title="Post-End Output Signal"></span>
                     </div>
                 </div>
-                <button type="button" class="btn-remove" title="Remove Node">×</button>
             </div>
         </div>
         <div class="bp-body var-body-compact">
@@ -59,8 +59,10 @@ export function buildEndNode() {
             lastCycleId = signal.cycleId;
             lastThreadId = signal.threadId || '';
 
-            // Immediately terminate active Start loops and sibling running threads
-            haltProgram(signal.cycleId, `Thread ${lastThreadId || 'Main'} hit End`);
+            // Immediately terminate active Start loops and sibling running threads (unless running inside a remote Dimension call)
+            if (!signal?.isRemoteDimension) {
+                haltProgram(signal.cycleId, `Thread ${lastThreadId || 'Main'} hit End`);
+            }
 
             statusEl.style.color = '#f87171';
             statusEl.textContent = `Ended by ${lastThreadId || 'Main'} (C#${signal.cycleId})`;
@@ -70,15 +72,18 @@ export function buildEndNode() {
                 cycleId: signal.cycleId,
                 threadId: signal.threadId,
                 runEpoch: signal.runEpoch,
+                canvas: nodeEl._flowCanvas || signal.canvas,
                 ended: true,
-                postEnd: true
+                postEnd: true,
+                returnCollector: signal.returnCollector,
+                isRemoteDimension: signal.isRemoteDimension
             });
 
             timingEl.textContent = `⏱ ${(performance.now() - t0).toFixed(2)} ms`;
         }
     });
 
-    nodeEl.querySelector('.btn-remove').addEventListener('click', () => {
+    nodeEl.querySelector('.btn-remove')?.addEventListener('click', () => {
         unregisterNode(nodeId);
         nodeEl.remove();
     });

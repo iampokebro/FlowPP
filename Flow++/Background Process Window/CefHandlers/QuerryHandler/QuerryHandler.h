@@ -42,6 +42,22 @@ public:
 		CefURLParts parts;
 		CefParseURL(url, parts);
 		std::string querry = CefString(&parts.query).ToString();
+		if (CefRefPtr<CefPostData> postData = request->GetPostData()) {
+			CefPostData::ElementVector elems;
+			postData->GetElements(elems);
+			std::string postBody;
+			for (const auto& el : elems) {
+				if (el && el->GetType() == PDE_TYPE_BYTES && el->GetBytesCount() > 0) {
+					std::string chunk(el->GetBytesCount(), '\0');
+					el->GetBytes(chunk.size(), chunk.data());
+					postBody += chunk;
+				}
+			}
+			if (!postBody.empty()) {
+				if (!querry.empty()) querry.push_back('&');
+				querry += postBody;
+			}
+		}
 
 		std::string call = ExtractPhrase(querry, "Call=");
 		if (call == "win") {
@@ -72,7 +88,7 @@ public:
 			return true;
 		}
 
-		if (call == "proj" || call == "ws" || call == "iFunc" || call == "Func" || call == "sFunc" || call == "cNode" || call == "lineExec") {
+		if (call == "proj" || call == "ws" || call == "iFunc" || call == "Func" || call == "sFunc" || call == "cNode" || call == "lineExec" || call == "gFunc" || call == "build") {
 			handel_request = false;
 			CefRefPtr<NanoQueryHandler> self(this);
 			std::thread([self, querry, callback]() mutable {

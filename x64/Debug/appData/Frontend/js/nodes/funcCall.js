@@ -1,4 +1,5 @@
 import { generateNodeId, registerNode, unregisterNode } from '../getID.js';
+import { ensureNodesCompiledForCall } from '../compileGuard.js';
 import {
     beginWork,
     emitSignal,
@@ -11,6 +12,7 @@ import {
     reportNodeError
 } from '../flowEngine.js';
 import { logToConsole } from '../consoleDock.js';
+import { fetchVarSpaces } from '../varSpaceRegistry.js';
 
 function escapeHtml(str) {
     return String(str ?? '')
@@ -20,10 +22,12 @@ function escapeHtml(str) {
         .replace(/"/g, '&quot;');
 }
 
-export function buildFunctionCallNode(fnMeta) {
+export function buildFunctionCallNode(fnMeta, { dimension = '' } = {}) {
     const returnType = fnMeta.Type || 'void';
     const fnName = fnMeta.Name || 'Unnamed';
     const spaceName = fnMeta.__space || (fnMeta.__isCustomCodeFunc ? 'Custom' : 'Global');
+    const resolvedDim = String(dimension || fnMeta.Workspace || 'coding').trim().toLowerCase() === 'gpu' ? 'gpu' : 'coding';
+    const isGpu = resolvedDim === 'gpu';
     const params = Array.isArray(fnMeta.Parameter)
         ? fnMeta.Parameter.map((p, idx) => Array.isArray(p)
             ? { Type: p[0] || 'auto', Name: p[1] || `arg${idx}` }
@@ -32,8 +36,9 @@ export function buildFunctionCallNode(fnMeta) {
 
     const nodeEl = document.createElement('div');
     const nodeId = generateNodeId('func');
-    nodeEl.className = 'bp-node exec-node';
+    nodeEl.className = `bp-node exec-node${isGpu ? ' gpu-dim-node' : ''}`;
     nodeEl.dataset.nodeId = nodeId;
+    nodeEl.dataset.dimension = resolvedDim;
 
     const paramsHTML = params.length === 0
         ? `<div class="no-params-msg">No input parameters</div>`
@@ -71,6 +76,7 @@ export function buildFunctionCallNode(fnMeta) {
                       title="Input Run Signal"></span>
                 <span class="exec-pin"></span>
                 <span><span class="node-type-tag">${escapeHtml(returnType)}</span> : ${escapeHtml(fnName)}</span>
+                ${isGpu ? '<span class="ws-dim-badge is-gpu">GPU</span>' : ''}
             </div>
             <div class="lspace-header-actions">
                 <div class="bp-socket-stack">
@@ -121,6 +127,24 @@ export function buildFunctionCallNode(fnMeta) {
         const t0 = performance.now();
 
         try {
+            if (fnMeta.__isCustomCodeFunc || fnMeta.CodeNode || spaceName === 'Custom') {
+                const depCheck = await ensureNodesCompiledForCall({
+                    dimension: resolvedDim,
+                    targetKind: 'codeNode',
+                    funcName: fnName,
+                    codeNodeName: fnMeta.CodeNode || ''
+                });
+                if (signal && isCycleStopped(cycleId, runEpoch)) return false;
+                if (!depCheck.ok) {
+                    endWork(workToken);
+                    timingEl.textContent = '⏱ Compile Error';
+                    responseBox.style.color = '#f87171';
+                    responseBox.textContent = depCheck.error;
+                    reportNodeError(nodeId, depCheck.error, signal);
+                    return false;
+                }
+            }
+
             const paramInputs = Array.from(nodeEl.querySelectorAll('.inp-param'));
             const paraValues = paramInputs.map((inp, idx) => {
                 const argPin = nodeEl.querySelector(`.wire-pin[data-pin-name="arg_${idx}"]`);
@@ -138,10 +162,17 @@ export function buildFunctionCallNode(fnMeta) {
             const typeString = `{${paraTypes.join(', ')}}`;
 
             responseBox.style.color = '#fbbf24';
-            responseBox.textContent = `Running (${threadId})...`;
+            responseBox.textContent = isGpu ? `Running OpenCL (${threadId})...` : `Running (${threadId})...`;
 
-            const codeNodeParam = fnMeta.CodeNode ? `&CodeNode=${encodeURIComponent(fnMeta.CodeNode)}` : '';
-            const url = `app://func?Call=Func&Space=${encodeURIComponent(spaceName)}${codeNodeParam}&para=${encodeURIComponent(paraString)}&type=${encodeURIComponent(typeString)}&FName=${encodeURIComponent(fnName)}`;
+            let url = '';
+            if (isGpu) {
+                const gsz = signal?.gpuGrid?.globalSize || 1;
+                const lsz = signal?.gpuGrid?.localSize || 0;
+                url = `app://func?Call=gpu&CMD=runBuiltin&FName=${encodeURIComponent(fnName)}&RType=${encodeURIComponent(returnType)}&para=${encodeURIComponent(paraString)}&Global=${gsz}&Local=${lsz}`;
+            } else {
+                const codeNodeParam = fnMeta.CodeNode ? `&CodeNode=${encodeURIComponent(fnMeta.CodeNode)}` : '';
+                url = `app://func?Call=Func&Space=${encodeURIComponent(spaceName)}${codeNodeParam}&para=${encodeURIComponent(paraString)}&type=${encodeURIComponent(typeString)}&FName=${encodeURIComponent(fnName)}`;
+            }
             const res = await fetch(url);
             const text = (await res.text()).trim();
             const elapsed = (performance.now() - t0).toFixed(2);
@@ -157,14 +188,22 @@ export function buildFunctionCallNode(fnMeta) {
 
                 responseBox.style.color = '#4ade80';
                 responseBox.textContent = returnSnapshot !== '' ? returnSnapshot : '(void)';
+                if (isGpu) {
+                    await fetchVarSpaces();
+                    window.dispatchEvent(new CustomEvent('flow-buffers-updated'));
+                }
 
                 endWork(workToken);
                 await emitSignal(nodeId, 'exec_out', {
                     runEpoch,
                     cycleId,
                     threadId,
+                    canvas: nodeEl._flowCanvas || signal?.canvas,
                     active: true,
-                    value: returnSnapshot
+                    value: returnSnapshot,
+                    gpuGrid: signal?.gpuGrid,
+                    returnCollector: signal?.returnCollector,
+                    isRemoteDimension: signal?.isRemoteDimension
                 });
                 return true;
             }
@@ -193,6 +232,7 @@ export function buildFunctionCallNode(fnMeta) {
     registerNode(nodeId, nodeEl, {
         getData: () => ({
             nodeType: 'funcCall',
+            dimension: resolvedDim,
             fName: fnName,
             space: spaceName,
             codeNode: fnMeta.CodeNode || '',

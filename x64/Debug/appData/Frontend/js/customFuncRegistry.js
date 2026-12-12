@@ -10,9 +10,10 @@ function notifyListeners() {
     }
 }
 
-export function setCustomFunctionsForNode(codeNodeName, fnList = []) {
+export function setCustomFunctionsForNode(codeNodeName, fnList = [], dimension = 'coding') {
     const nodeName = String(codeNodeName || '').trim();
     if (!nodeName) return;
+    const dim = String(dimension || '').trim().toLowerCase() === 'gpu' ? 'gpu' : 'coding';
 
     for (const [k, v] of customFuncs.entries()) {
         if (v.CodeNode === nodeName) customFuncs.delete(k);
@@ -25,6 +26,7 @@ export function setCustomFunctionsForNode(codeNodeName, fnList = []) {
             Name: fn.Name,
             CodeNode: nodeName,
             Group: nodeName,
+            Dimension: dim,
             ScopeId: fn.ScopeId ?? 1,
             Type: fn.Type || 'void',
             Address: fn.Address || '',
@@ -81,6 +83,13 @@ export function removeCodeNodeFunctions(codeNodeName) {
     notifyListeners();
 }
 
+export function clearCustomFunctions() {
+    if (customFuncs.size === 0 && customGroups.size === 0) return;
+    customFuncs.clear();
+    customGroups.clear();
+    notifyListeners();
+}
+
 export function getRegisteredCustomFuncs() {
     return Array.from(customFuncs.values());
 }
@@ -107,14 +116,21 @@ export async function syncCustomFuncsFromBackend() {
         const list = JSON.parse(raw);
         if (!Array.isArray(list)) return [];
 
+        const prevDims = new Map();
+        for (const [k, v] of customFuncs.entries()) {
+            if (v?.Dimension) prevDims.set(k, v.Dimension);
+        }
         customFuncs.clear();
         for (const fn of list) {
             if (!fn || !fn.Name) continue;
             const cn = fn.CodeNode || 'Custom';
-            customFuncs.set(`${cn}::${fn.Name}`, {
+            const key = `${cn}::${fn.Name}`;
+            const rawDim = String(fn.Dimension || prevDims.get(key) || 'coding').trim().toLowerCase();
+            customFuncs.set(key, {
                 Name: fn.Name,
                 CodeNode: cn,
                 Group: cn,
+                Dimension: rawDim === 'gpu' ? 'gpu' : 'coding',
                 ScopeId: fn.ScopeId ?? 1,
                 Type: fn.Type || 'void',
                 Address: fn.Address || '',

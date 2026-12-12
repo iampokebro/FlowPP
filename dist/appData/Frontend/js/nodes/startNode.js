@@ -3,6 +3,7 @@ import {
     beginNewProgramRun,
     emitSignal,
     getRunEpoch,
+    getWorkerPoolLimit,
     isCycleStopped,
     nextCycleId,
     subscribeHalt
@@ -12,22 +13,12 @@ let startCounter = 0;
 
 export function buildStartNode() {
     startCounter++;
-    const coreCount = Math.max(1, Number(navigator.hardwareConcurrency) || 4);
+    const poolLimit = getWorkerPoolLimit();
     const nodeEl = document.createElement('div');
     const nodeId = generateNodeId('start');
     nodeEl.className = 'bp-node flow-node start-node';
     nodeEl.dataset.nodeId = nodeId;
-
-    const corePinsHtml = Array.from({ length: coreCount }, (_, idx) => `
-        <div class="thread-pin-item">
-            <span class="thread-pin-label">Core ${idx}</span>
-            <span class="wire-pin wire-pin--signal wire-pin--out wire-out"
-                  data-pin="out"
-                  data-pin-kind="signal"
-                  data-pin-name="thread_${idx}"
-                  title="Thread ${idx} Signal Output"></span>
-        </div>
-    `).join('');
+    nodeEl.dataset.lockedCore = '1';
 
     nodeEl.innerHTML = `
         <div class="bp-header">
@@ -39,13 +30,17 @@ export function buildStartNode() {
                       title="Input Signal (Trigger Start)"></span>
                 <span class="exec-pin"></span>
                 <span>Start #${startCounter}</span>
-                <span class="pin-type-badge">${coreCount} Cores</span>
+                <span class="pin-type-badge" title="Runtime worker pool concurrency on this device">Pool ${poolLimit}W</span>
             </div>
-            <button type="button" class="btn-remove" title="Remove Node">×</button>
         </div>
-        <div class="bp-body start-body">
-            <div class="thread-pin-grid">
-                ${corePinsHtml}
+        <div class="bp-body var-body-compact">
+            <div class="bp-socket-row" style="justify-content: flex-end; margin-bottom: 6px;">
+                <span class="socket-label socket-label--sig">Run Out (Use Thread Fork for lanes)</span>
+                <span class="wire-pin wire-pin--signal wire-pin--out wire-out"
+                      data-pin="out"
+                      data-pin-kind="signal"
+                      data-pin-name="thread_0"
+                      title="Portable Start Output Signal"></span>
             </div>
         </div>
         <div class="bp-footer">
@@ -57,7 +52,7 @@ export function buildStartNode() {
                 <button type="button" class="btn-run btn-start-exec">Start</button>
             </div>
             <div class="node-timing">⏱ Ready</div>
-            <div class="response-box">Idle • ${coreCount} hardware threads</div>
+            <div class="response-box">Idle • Portable entry (Pool: ${poolLimit} workers)</div>
         </div>
     `;
 
@@ -92,25 +87,19 @@ export function buildStartNode() {
         lastCycleId = cycleId;
         const t0 = performance.now();
 
-        const laneTasks = [];
-        for (let i = 0; i < coreCount; i++) {
-            laneTasks.push(
-                emitSignal(nodeId, `thread_${i}`, {
-                    runEpoch: activeEpoch,
-                    cycleId,
-                    threadId: `Core-${i}`,
-                    laneIndex: i,
-                    active: true
-                })
-            );
-        }
+        await emitSignal(nodeId, 'thread_0', {
+            runEpoch: activeEpoch,
+            cycleId,
+            threadId: 'Main',
+            laneIndex: 0,
+            active: true
+        });
 
-        await Promise.all(laneTasks);
         const elapsed = (performance.now() - t0).toFixed(2);
         timingEl.textContent = `⏱ Cycle #${cycleId} • ${elapsed} ms`;
         if (!isCycleStopped(cycleId, activeEpoch)) {
             responseBox.style.color = '#4ade80';
-            responseBox.textContent = `Cycle #${cycleId} completed (${coreCount} threads)`;
+            responseBox.textContent = `Cycle #${cycleId} completed`;
         }
         return cycleId;
     };
@@ -149,12 +138,17 @@ export function buildStartNode() {
     registerNode(nodeId, nodeEl, {
         getData: () => ({
             nodeType: 'start',
-            coreCount,
+            poolLimit,
             lastCycleId,
             continuous: contChk.checked,
             isRunning
         }),
         start: startFlow,
+        cleanup: () => {
+            unsubHalt();
+            isRunning = false;
+            loopToken++;
+        },
         onSignal: async (_pinName, signal) => {
             if (signal?.postEnd || signal?.ended) return;
             if (isCycleStopped(signal?.cycleId, signal?.runEpoch)) return;
@@ -168,7 +162,7 @@ export function buildStartNode() {
         }
     });
 
-    nodeEl.querySelector('.btn-remove').addEventListener('click', () => {
+    nodeEl.querySelector('.btn-remove')?.addEventListener('click', () => {
         unsubHalt();
         isRunning = false;
         loopToken++;

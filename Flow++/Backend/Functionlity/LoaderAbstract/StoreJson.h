@@ -13,6 +13,7 @@ struct FunctionData {
     std::string Description = "";
     std::string Header = "";
     std::string HeaderKey = "";
+    std::string Workspace = "coding";
     bool Loaded = false;
 };
 
@@ -65,6 +66,7 @@ inline void FunctionJson(FunctionData& FD, std::string& SaveFile) {
     file << "],\n";
     file << "\"Header\":\"" << jsonEscapeAst(FD.Header) << "\",\n";
     file << "\"HeaderKey\":\"" << jsonEscapeAst(FD.HeaderKey) << "\",\n";
+    file << "\"Workspace\":\"" << jsonEscapeAst(FD.Workspace.empty() ? "coding" : FD.Workspace) << "\",\n";
     file << "\"Loaded\":" << (FD.Loaded ? "true" : "false") << ",\n";
     file << "\"Description\":\"" << jsonEscapeAst(FD.Description) << "\"\n";
     file << "}\n";

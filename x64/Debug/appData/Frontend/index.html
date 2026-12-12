@@ -3,9 +3,76 @@
 <head>
     <meta charset="UTF-8">
     <title>Flow++ Beta 1.0</title>
-    <link rel="stylesheet" href="style.css?v=16">
+    <link rel="stylesheet" href="style.css?v=35">
 </head>
 <body>
+
+    <!-- Instant Splash / Loading Screen -->
+    <div class="flow-splash-screen" id="flowSplashScreen">
+        <div class="flow-splash-inner">
+            <div class="flow-splash-logo">FLOW<span>++</span></div>
+            <div class="flow-splash-sub">Visual C++ &amp; OpenCL Node IDE</div>
+            <div class="flow-splash-bar-track"><div class="flow-splash-bar-fill"></div></div>
+            <div class="flow-splash-status" id="flowSplashStatus">Loading backend &amp; workspace...</div>
+        </div>
+    </div>
+
+    <!-- Compact Release Project Launcher (Godot / Inkscape Style) -->
+    <div class="flow-launcher-overlay hidden" id="flowLauncherOverlay">
+        <div class="flow-launcher-shell">
+            <div class="flow-launcher-titlebar" id="launcherDragHeader">
+                <div class="flow-launcher-brand">FLOW<span>++</span> <span class="launcher-ver-tag">Project Launcher</span></div>
+                <button type="button" class="win-btn win-btn--close launcher-close-btn" id="launcherCloseBtn" title="Exit Flow++">×</button>
+            </div>
+            <div class="flow-launcher-body">
+                <aside class="launcher-sidebar">
+                    <div class="launcher-hero">
+                        <div class="launcher-hero-logo">FLOW<span>++</span></div>
+                        <div class="launcher-hero-note">Release Workspace Manager</div>
+                    </div>
+                    <button type="button" class="launcher-action-btn is-primary" id="launcherNewBtn">+ New Project</button>
+                    <button type="button" class="launcher-action-btn" id="launcherOpenBtn">Open Project Folder...</button>
+                    <div class="launcher-status-msg" id="launcherStatusMsg">Choose a project or create a new one.</div>
+                </aside>
+                <main class="launcher-main">
+                    <div class="launcher-list-pane" id="launcherListPane">
+                        <div class="launcher-pane-hdr">Recent &amp; Last Projects</div>
+                        <div class="launcher-recent-list" id="launcherRecentList"></div>
+                    </div>
+                    <div class="launcher-new-step hidden" id="launcherNewStep">
+                        <div class="launcher-pane-hdr">Name New Project</div>
+                        <div class="launcher-form-row">
+                            <label>Folder Location</label>
+                            <div class="launcher-loc-row">
+                                <input type="text" id="launcherLocInput" placeholder="C:/Projects">
+                                <button type="button" class="launcher-mini-btn" id="launcherLocBrowseBtn">Browse...</button>
+                            </div>
+                        </div>
+                        <div class="launcher-form-row">
+                            <label>Project Name</label>
+                            <input type="text" id="launcherNameInput" value="" placeholder="Project folder name..." spellcheck="false">
+                        </div>
+                        <div class="launcher-path-preview" id="launcherPreviewPath"></div>
+                        <div class="launcher-form-actions">
+                            <button type="button" class="launcher-action-btn" id="launcherCreateCancelBtn">Back</button>
+                            <button type="button" class="launcher-action-btn is-primary" id="launcherCreateConfirmBtn">Create &amp; Open</button>
+                        </div>
+                    </div>
+                </main>
+            </div>
+        </div>
+        <div class="launcher-confirm-backdrop hidden" id="launcherConfirmBackdrop">
+            <div class="launcher-confirm-modal" role="alertdialog" aria-modal="true">
+                <div class="launcher-confirm-title">Delete Project from Disk?</div>
+                <div class="launcher-confirm-msg">Are you sure you want to permanently delete project <strong id="launcherDelProjName"></strong> and all files inside this folder?</div>
+                <div class="launcher-confirm-path" id="launcherDelProjPath"></div>
+                <div class="launcher-confirm-actions">
+                    <button type="button" class="launcher-action-btn" id="launcherDelCancelBtn">Cancel</button>
+                    <button type="button" class="launcher-action-btn is-danger" id="launcherDelConfirmBtn">Are you sure? Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- Custom Frameless Titlebar (Minimize, Maximize/Fullscreen, Close) -->
     <header class="titlebar" id="titlebarDrag">
@@ -15,11 +82,14 @@
                 <div class="menu-item-wrap">
                     <button type="button" class="menu-trigger" data-menu="file">File</button>
                     <div class="menu-dropdown hidden" data-dropdown="file">
-                        <button type="button" class="menu-dropdown-item" data-action="file-new">New Workspace</button>
+                        <button type="button" class="menu-dropdown-item" data-action="file-new">New Workshop... <kbd>Ctrl+N</kbd></button>
                         <div class="menu-sep"></div>
-                        <button type="button" class="menu-dropdown-item" data-action="file-save">Save Project <kbd>Ctrl+S</kbd></button>
+                        <button type="button" class="menu-dropdown-item" data-action="file-save">Save Workshop <kbd>Ctrl+Shift+S</kbd></button>
                         <button type="button" class="menu-dropdown-item" data-action="file-save-as">Save As...</button>
+                        <button type="button" class="menu-dropdown-item" data-action="file-save-all">Save All Tabs</button>
                         <button type="button" class="menu-dropdown-item" data-action="file-open">Open / Load <kbd>Ctrl+O</kbd></button>
+                        <button type="button" class="menu-dropdown-item" data-action="file-open-master">Choose Space Folder...</button>
+                        <button type="button" class="menu-dropdown-item" data-action="file-close-tab">Close Active Tab</button>
                         <div class="menu-sep"></div>
                         <button type="button" class="menu-dropdown-item" data-action="file-mode-debug" id="menuModeDebug">Mode: Debug (dist Cache)</button>
                         <button type="button" class="menu-dropdown-item" data-action="file-mode-release" id="menuModeRelease">Mode: Release (Explorer)</button>
@@ -52,6 +122,15 @@
                 <button type="button" class="scope-step-btn" id="scopeIncBtn" title="Scope++">+</button>
             </div>
             <button type="button" class="mode-ribbon-pill is-debug" id="wsModePill" title="Click to toggle Debug (dist Cache) / Release (Explorer) save mode">DEBUG</button>
+            <div class="dim-switch-pill" id="dimensionSwitcher" title="Switch Dimension Workspace (Coding / GPU)">
+                <button type="button" class="dim-switch-btn is-coding active" data-dim="coding">Coding</button>
+                <button type="button" class="dim-switch-btn is-gpu" data-dim="gpu">GPU</button>
+            </div>
+            <div class="gpu-device-bar hidden" id="gpuDeviceBar" title="Select Active Compute Device (OpenCL: All Devices, GPU, CPU, Accelerator)">
+                <span class="gpu-device-dot"></span>
+                <select class="gpu-device-select" id="gpuDeviceSelect"></select>
+                <button type="button" class="gpu-device-refresh" id="gpuDeviceRefreshBtn" title="Refresh OpenCL Devices">↻</button>
+            </div>
             <div class="lib-progress-pill hidden" id="topLibProgressPill" title="Built-in Libraries -> ManagerBase (Global) Status">
                 <span class="flow-spinner hidden" id="topLibSpinner"></span>
                 <span class="lib-progress-text" id="topLibProgressText"></span>
@@ -73,24 +152,35 @@
         </div>
     </header>
 
-    <!-- Main IDE Workspace + Resizable Bottom Console -->
+    <!-- Main IDE Workspace + Top Tab Bar + Left Workspace Explorer + Resizable Bottom Console -->
     <main class="workspace-shell">
-        <div class="run-dock" id="runControlDock" role="toolbar" aria-label="Execution Controls">
-            <button type="button" class="run-dock-btn run-dock-btn--start" id="btnRunStart" title="Start (Validate End→Start • Declare Initializers • Run)">
-                <svg width="15" height="15" viewBox="0 0 16 16"><polygon points="4,2 14,8 4,14" fill="currentColor"/></svg>
-            </button>
-            <button type="button" class="run-dock-btn run-dock-btn--forward" id="btnRunForward" title="Forward (Resume all stopped threads from last worked nodes)" disabled>
-                <svg width="15" height="15" viewBox="0 0 16 16"><polygon points="2,2 9,8 2,14" fill="currentColor"/><polygon points="8,2 15,8 8,14" fill="currentColor"/></svg>
-            </button>
-            <button type="button" class="run-dock-btn run-dock-btn--compile" id="btnRunCompile" title="Compile &amp; Run (Dummy)">
-                <svg width="16" height="16" viewBox="0 0 16 16"><path d="M6.8 1.5h2.4l.4 1.6c.4.1.8.3 1.1.5l1.4-.9 1.7 1.7-.9 1.4c.2.3.4.7.5 1.1l1.6.4v2.4l-1.6.4c-.1.4-.3.8-.5 1.1l.9 1.4-1.7 1.7-1.4-.9c-.3.2-.7.4-1.1.5l-.4 1.6H6.8l-.4-1.6c-.4-.1-.8-.3-1.1-.5l-1.4.9-1.7-1.7.9-1.4c-.2-.3-.4-.7-.5-1.1L1 9.2V6.8l1.6-.4c.1-.4.3-.8.5-1.1l-.9-1.4 1.7-1.7 1.4.9c.3-.2.7-.4 1.1-.5l.4-1.6z" fill="none" stroke="currentColor" stroke-width="1.3"/><polygon points="6.6,5.3 11.2,8 6.6,10.7" fill="currentColor"/></svg>
-            </button>
+        <div class="ws-tabbar" id="workspaceTabBar">
+            <button type="button" class="ws-bar-btn active" id="btnToggleExplorer" title="Toggle Space Workspaces Explorer">⊞ Workspaces</button>
+            <div class="ws-tabs-strip" id="tabsStrip"></div>
+            <button type="button" class="ws-add-tab-btn" id="btnNewWorkspaceTab" title="New Workshop (asks name, Ctrl+N)">+</button>
+            <button type="button" class="ws-bar-btn ws-bar-flow-btn" id="btnInspectFlowFiles" title="View & Edit .flow Files (definitions / graph / layout)">{ } .flow</button>
         </div>
-        <div class="viewport" id="viewport">
-            <div class="world-canvas" id="worldCanvas"></div>
+        <div class="ide-body">
+            <aside class="workspace-explorer" id="workspaceExplorerPane"></aside>
+            <div class="canvas-stage">
+                <div class="run-dock" id="runControlDock" role="toolbar" aria-label="Execution Controls">
+                    <button type="button" class="run-dock-btn run-dock-btn--start" id="btnRunStart" title="Start (Validate End→Start • Declare Initializers • Run)">
+                        <svg width="15" height="15" viewBox="0 0 16 16"><polygon points="4,2 14,8 4,14" fill="currentColor"/></svg>
+                    </button>
+                    <button type="button" class="run-dock-btn run-dock-btn--forward" id="btnRunForward" title="Forward (Resume all stopped threads from last worked nodes)" disabled>
+                        <svg width="15" height="15" viewBox="0 0 16 16"><polygon points="2,2 9,8 2,14" fill="currentColor"/><polygon points="8,2 15,8 8,14" fill="currentColor"/></svg>
+                    </button>
+                    <button type="button" class="run-dock-btn run-dock-btn--compile" id="btnRunCompile" title="Convert .flow to C++, Compile (-O3) &amp; Run EXE">
+                        <svg width="16" height="16" viewBox="0 0 16 16"><path d="M6.8 1.5h2.4l.4 1.6c.4.1.8.3 1.1.5l1.4-.9 1.7 1.7-.9 1.4c.2.3.4.7.5 1.1l1.6.4v2.4l-1.6.4c-.1.4-.3.8-.5 1.1l.9 1.4-1.7 1.7-1.4-.9c-.3.2-.7.4-1.1.5l-.4 1.6H6.8l-.4-1.6c-.4-.1-.8-.3-1.1-.5l-1.4.9-1.7-1.7.9-1.4c-.2-.3-.4-.7-.5-1.1L1 9.2V6.8l1.6-.4c.1-.4.3-.8.5-1.1l-.9-1.4 1.7-1.7 1.4.9c.3-.2.7-.4 1.1-.5l.4-1.6z" fill="none" stroke="currentColor" stroke-width="1.3"/><polygon points="6.6,5.3 11.2,8 6.6,10.7" fill="currentColor"/></svg>
+                    </button>
+                </div>
+                <div class="viewport" id="viewport">
+                    <div class="world-canvas" id="worldCanvas"></div>
+                </div>
+                <section class="console-dock" id="consoleDock"></section>
+                <button type="button" class="console-show-btn hidden" id="consoleFloatingShowBtn" title="Show Console (Ctrl+`)">▴ Console</button>
+            </div>
         </div>
-        <section class="console-dock" id="consoleDock"></section>
-        <button type="button" class="console-show-btn hidden" id="consoleFloatingShowBtn" title="Show Console (Ctrl+`)">▴ Console</button>
     </main>
 
     <!-- Spacebar Search Palette -->
@@ -104,6 +194,9 @@
             </div>
             <div class="search-tabs-bar" id="searchSidebar">
                 <button type="button" class="search-section-tab active" data-section="main">Main</button>
+                <button type="button" class="search-section-tab" data-section="vars">Vars</button>
+                <button type="button" class="search-section-tab" data-section="thread">Thread</button>
+                <button type="button" class="search-section-tab" data-section="dimension">Dimension</button>
                 <button type="button" class="search-section-tab" data-section="codes">Codes</button>
                 <button type="button" class="search-section-tab" data-section="call">Call</button>
                 <button type="button" class="search-section-tab" data-section="app">App Function</button>
@@ -112,6 +205,6 @@
         </div>
     </div>
 
-    <script type="module" src="./js/main.js?v=16"></script>
+    <script type="module" src="./js/main.js?v=32"></script>
 </body>
 </html>

@@ -10,12 +10,20 @@ let workSeq = 0;
 
 const stoppedCycles = new Set();
 const activeWorkTokens = new Map(); // tokenId -> { nodeId, cycleId, startedAt }
+const workSlotMap = new Map(); // tokenId -> { released: boolean }
+const readyQueue = []; // FIFO queue of ready tasks when Worker Pool is saturated
 const activeEdges = new Map(); // edgeId -> { edgeId, runEpoch, sourceNodeId, sourcePinName, targetNodeId, targetPinName, wire, signal }
 const activityListeners = new Set();
 const haltListeners = new Set();
 const pauseListeners = new Set();
 
+let runningWorkerSlots = 0;
+let activeSyncSlot = null;
 let pausedState = null; // { cycleId, failedNodeId, errorMessage, frontiers: [...] }
+
+export function getWorkerPoolLimit() {
+    return Math.max(1, Number(navigator.hardwareConcurrency) || 4);
+}
 
 export function bindFlowCanvas(canvas) {
     canvasRef = canvas;
@@ -62,10 +70,40 @@ export function clearPausedState() {
     notifyPauseListeners();
 }
 
+function releaseWorkerSlot(slot) {
+    if (!slot || slot.released) return;
+    slot.released = true;
+    runningWorkerSlots = Math.max(0, runningWorkerSlots - 1);
+    drainReadyQueue();
+}
+
+function drainReadyQueue() {
+    const limit = getWorkerPoolLimit();
+    while (runningWorkerSlots < limit && readyQueue.length > 0) {
+        const next = readyQueue.shift();
+        if (!next) continue;
+        if (!next.isPostEnd && isCycleStopped(next.cycleId, next.runEpoch)) {
+            next.cancelFn?.();
+            continue;
+        }
+        const slot = { released: false };
+        runningWorkerSlots++;
+        next.startFn(slot);
+    }
+}
+
+function flushReadyQueue() {
+    while (readyQueue.length > 0) {
+        const item = readyQueue.shift();
+        try { item?.cancelFn?.(); } catch (_) {}
+    }
+}
+
 export function beginNewProgramRun({ keepPausedState = false } = {}) {
     runEpoch++;
     stoppedCycles.clear();
     activeEdges.clear();
+    flushReadyQueue();
     if (!keepPausedState) {
         pausedState = null;
         clearExecutionHighlights();
@@ -101,15 +139,25 @@ export function subscribeHalt(fn) {
     return () => haltListeners.delete(fn);
 }
 
-export function beginWork(nodeId, cycleId) {
+export function beginWork(nodeId, cycleId, { bindPoolSlot = true } = {}) {
     const token = ++workSeq;
     activeWorkTokens.set(token, { nodeId, cycleId, startedAt: performance.now() });
+    if (bindPoolSlot && activeSyncSlot) {
+        workSlotMap.set(token, activeSyncSlot);
+        activeSyncSlot = null;
+    }
     notifyActivity();
     return token;
 }
 
 export function endWork(token) {
-    if (token != null && activeWorkTokens.delete(token)) {
+    if (token == null) return;
+    const slot = workSlotMap.get(token);
+    if (slot) {
+        workSlotMap.delete(token);
+        releaseWorkerSlot(slot);
+    }
+    if (activeWorkTokens.delete(token)) {
         notifyActivity();
     }
 }
@@ -180,6 +228,7 @@ export function haltProgram(cycleId = null, reason = 'End reached') {
     if (cycleId != null) stopCycle(cycleId);
     runEpoch++;
     activeEdges.clear();
+    flushReadyQueue();
     haltListeners.forEach(fn => {
         try { fn({ cycleId, reason, runEpoch }); } catch (_) { /* isolate */ }
     });
@@ -338,27 +387,74 @@ async function dispatchEdgeSignal(edgeMeta) {
 
     if (wire) pulseWire(wire);
 
-    const edgeId = ++edgeSeq;
-    activeEdges.set(edgeId, {
-        edgeId,
-        runEpoch: signalEpoch,
-        sourceNodeId,
-        sourcePinName,
-        targetNodeId,
-        targetPinName,
-        wire,
-        signal
-    });
+    const targetType = typeof targetEntry.getData === 'function' ? targetEntry.getData()?.nodeType : '';
+    const isStructuralNode = targetType === 'waitIdle' || targetType === 'threadFork' || targetType === 'start' || targetType === 'end' || targetType === 'forLoop' || targetType === 'whileLoop';
 
-    try {
-        const result = await targetEntry.onSignal(targetPinName, signal);
-        return result;
-    } catch (err) {
-        reportNodeError(targetNodeId, err?.message || 'Execution error', signal);
-        return false;
-    } finally {
-        activeEdges.delete(edgeId);
+    const executeTargetWithSlot = async (slot, queuedToken) => {
+        if (!signal.postEnd && isCycleStopped(signal.cycleId, signalEpoch)) {
+            if (queuedToken != null) endWork(queuedToken);
+            if (slot) releaseWorkerSlot(slot);
+            return null;
+        }
+
+        const edgeId = ++edgeSeq;
+        activeEdges.set(edgeId, {
+            edgeId,
+            runEpoch: signalEpoch,
+            sourceNodeId,
+            sourcePinName,
+            targetNodeId,
+            targetPinName,
+            wire,
+            signal
+        });
+
+        const prevSyncSlot = activeSyncSlot;
+        activeSyncSlot = slot || null;
+        try {
+            const callPromise = targetEntry.onSignal(targetPinName, signal);
+            activeSyncSlot = prevSyncSlot;
+            if (queuedToken != null) endWork(queuedToken);
+            const result = await callPromise;
+            return result;
+        } catch (err) {
+            activeSyncSlot = prevSyncSlot;
+            if (queuedToken != null) endWork(queuedToken);
+            reportNodeError(targetNodeId, err?.message || 'Execution error', signal);
+            return false;
+        } finally {
+            activeSyncSlot = prevSyncSlot;
+            activeEdges.delete(edgeId);
+            if (slot) releaseWorkerSlot(slot);
+        }
+    };
+
+    if (isStructuralNode) {
+        return executeTargetWithSlot(null, null);
     }
+
+    // Worker nodes enter the Ready Queue and run up to getWorkerPoolLimit() concurrently
+    const queuedToken = beginWork(targetNodeId, signal.cycleId, { bindPoolSlot: false });
+    if (runningWorkerSlots < getWorkerPoolLimit()) {
+        const slot = { released: false };
+        runningWorkerSlots++;
+        return executeTargetWithSlot(slot, queuedToken);
+    }
+
+    return new Promise((resolve) => {
+        readyQueue.push({
+            runEpoch: signalEpoch,
+            cycleId: signal.cycleId,
+            isPostEnd: Boolean(signal.postEnd),
+            startFn: (slot) => {
+                executeTargetWithSlot(slot, queuedToken).then(resolve);
+            },
+            cancelFn: () => {
+                endWork(queuedToken);
+                resolve(null);
+            }
+        });
+    });
 }
 
 /**
@@ -366,7 +462,12 @@ async function dispatchEdgeSignal(edgeMeta) {
  * Parallel branches run independently without locking one another.
  */
 export async function emitSignal(sourceNodeId, outPinName, signal = {}) {
-    if (!canvasRef || !sourceNodeId) return [];
+    if (!sourceNodeId) return [];
+    if (signal?.returnCollector && signal.value !== undefined) {
+        signal.returnCollector.hasValue = true;
+        signal.returnCollector.value = signal.value;
+    }
+
     const signalEpoch = signal.runEpoch ?? runEpoch;
     const cycleId = signal.cycleId ?? nextCycleId();
     if (!signal.postEnd && isCycleStopped(cycleId, signalEpoch)) return [];
@@ -374,7 +475,10 @@ export async function emitSignal(sourceNodeId, outPinName, signal = {}) {
     const sourceEntry = getNodeEntry(sourceNodeId);
     if (!sourceEntry) return [];
 
-    const wires = canvasRef.getWiresFromPin(sourceNodeId, outPinName);
+    const activeCanvas = sourceEntry.element?._flowCanvas || signal.canvas || canvasRef;
+    if (!activeCanvas) return [];
+
+    const wires = activeCanvas.getWiresFromPin(sourceNodeId, outPinName);
     if (wires.length === 0) return [];
 
     const tasks = wires.map((wire, branchIdx) => {
@@ -388,6 +492,7 @@ export async function emitSignal(sourceNodeId, outPinName, signal = {}) {
             ...signal,
             runEpoch: signalEpoch,
             cycleId,
+            canvas: activeCanvas,
             threadId: signal.threadId ?? `T${branchIdx}`,
             sourceNodeId,
             sourcePinName: outPinName,
@@ -459,7 +564,8 @@ export async function resumeFromCheckpoint() {
  * Phase 1: Reverse BFS from every End node to Start node(s) over active signal wires.
  */
 function validateReverseEndToStart(canvas) {
-    const nodeEls = Array.from(canvas.worldCanvas.querySelectorAll('.bp-node'));
+    const nodeEls = Array.from(canvas.worldCanvas.querySelectorAll('.bp-node'))
+        .filter(el => el.closest('.world-canvas') === canvas.worldCanvas);
     const startIds = new Set();
     const endIds = [];
 
@@ -520,19 +626,31 @@ function validateReverseEndToStart(canvas) {
  * Phase 2: Declare all non-input-signal initializer nodes (Include -> VarCreate -> CodeNode -> sFuncInit)
  * and load everything into managers before Phase 3 execution begins.
  */
-async function declareWorkspaceInitializers(canvas) {
+export async function declareWorkspaceInitializers(canvas) {
     const orderRank = {
         includeGroup: 1,
+        structDef: 1,
         LocalSpace: 2,
+        GpuSpace: 2,
         varCreate: 3,
+        structUse: 3,
+        createArray: 3,
+        createVector: 3,
+        createMatrix: 3,
+        gpuBuffer: 3,
+        gpuCreateArray: 3,
+        gpuCreateVector: 3,
+        gpuCreateMatrix: 3,
         codeNode: 4,
-        funcInit: 5
+        funcInit: 5,
+        graphFuncArea: 5
     };
 
     const candidates = [];
-    const nodeEls = Array.from(canvas.worldCanvas.querySelectorAll('.bp-node'));
+    const nodeEls = Array.from(canvas.worldCanvas.querySelectorAll('.bp-node'))
+        .filter(el => el.closest('.world-canvas') === canvas.worldCanvas);
     for (const el of nodeEls) {
-        if (el.querySelector('.wire-pin[data-pin="in"][data-pin-kind="signal"]')) continue;
+        if (!el.classList.contains('gf-area-node') && el.querySelector('.wire-pin[data-pin="in"][data-pin-kind="signal"]')) continue;
         const nid = el.dataset.nodeId;
         const entry = nid ? getNodeEntry(nid) : null;
         if (!entry || typeof entry.declare !== 'function') continue;

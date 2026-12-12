@@ -1,26 +1,31 @@
 import { escapeHtml, buildIdeEditorMarkup, attachIdeEditorBehavior } from './ideEditor.js';
 import { removeCodeNodeFunctions, setCustomFunctionsForNode } from '../customFuncRegistry.js';
 import { bindHeaderScopeInput, getGlobalScope } from '../scopeRegistry.js';
+import { createCompileState } from '../compileGuard.js';
 import { generateNodeId, registerNode, unregisterNode } from '../getID.js';
 import { logToConsole } from '../consoleDock.js';
 
 let codeNodeCounter = 0;
 
-export function buildCodeNode() {
+export function buildCodeNode({ dimension = 'coding' } = {}) {
     codeNodeCounter++;
-    let currentNodeName = `Module${codeNodeCounter}`;
+    const dim = String(dimension || '').trim().toLowerCase() === 'gpu' ? 'gpu' : 'coding';
+    const isGpu = dim === 'gpu';
+    let currentNodeName = `${isGpu ? 'GPU_Module' : 'Module'}${codeNodeCounter}`;
 
     const nodeEl = document.createElement('div');
     const nodeId = generateNodeId('code');
-    nodeEl.className = 'bp-node init-node code-module-node';
+    nodeEl.className = `bp-node init-node code-module-node${isGpu ? ' gpu-dim-node' : ''}`;
     nodeEl.dataset.nodeId = nodeId;
+    nodeEl.dataset.dimension = dim;
 
     nodeEl.innerHTML = `
         <div class="bp-header">
             <div class="bp-title">
                 <span class="exec-pin exec-pin--custom"></span>
-                <span class="node-type-tag">Code</span>
+                <span class="node-type-tag">${isGpu ? 'GPU Code' : 'Code'}</span>
                 <span class="code-node-title" title="Double-click to rename">${escapeHtml(currentNodeName)}</span>
+                ${isGpu ? '<span class="ws-dim-badge is-gpu">GPU</span>' : ''}
                 <span class="node-scope-wrap" title="Module Scope ID">S:<input type="number" class="node-scope-inp" min="0" value="${getGlobalScope()}"></span>
             </div>
             <div class="lspace-header-actions">
@@ -31,15 +36,15 @@ export function buildCodeNode() {
             </div>
         </div>
         <div class="bp-body init-body">
-            <input type="text" class="inp-priority-mini inp-cn-priority" placeholder="Module Priority (optional, e.g. ModB, ModA)">
+            <input type="text" class="inp-priority-mini inp-cn-priority" placeholder="Module priority">
             <div class="pin-row ide-code-section">
                 <label class="pin-label">
-                    <span class="pin-label-left"><span class="pin-dot"></span>C++ Source (#include, constexpr, class, functions)</span>
-                    <span class="pin-type-badge">Alt+F Fullscreen • Ctrl+F Find • !func()</span>
+                    <span class="pin-label-left"><span class="pin-dot"></span>Source</span>
+                    <span class="pin-type-badge">${isGpu ? 'OpenCL C99' : 'C++ Module'}</span>
                 </label>
                 ${buildIdeEditorMarkup({
-                    placeholder: '// #include <cmath>\n// constexpr double PI = 3.14159265358979;\n// struct Vec2 { double x, y; };\n// double circleArea(double r) { return PI * r * r; }',
-                    statusLabel: 'C++20 Module • JIT -> Custom'
+                    placeholder: isGpu ? '// OpenCL C99 source...' : '// C++ source...',
+                    statusLabel: isGpu ? 'OpenCL C99' : 'C++ Module'
                 })}
             </div>
             <div class="codenode-fn-list">No compiled functions yet.</div>
@@ -89,6 +94,7 @@ export function buildCodeNode() {
             const next = commit ? (inp.value.trim() || prevName) : prevName;
             currentNodeName = next;
             titleEl.textContent = currentNodeName;
+            compileGuard.syncDirtyUi();
         };
 
         inp.addEventListener('mousedown', (ev) => ev.stopPropagation());
@@ -125,12 +131,17 @@ export function buildCodeNode() {
         try {
             if (lastCompiledName && lastCompiledName !== nodeName) {
                 removeCodeNodeFunctions(lastCompiledName);
-                fetch(`app://func?Call=cNode&Cmd=remove&Name=${encodeURIComponent(lastCompiledName)}`).catch(() => {});
+                const rmUrl = isGpu
+                    ? `app://func?Call=gpu&CMD=removeModule&Name=${encodeURIComponent(lastCompiledName)}`
+                    : `app://func?Call=cNode&Cmd=remove&Name=${encodeURIComponent(lastCompiledName)}`;
+                fetch(rmUrl).catch(() => {});
             }
             lastCompiledName = nodeName;
             const scopeVal = Math.max(0, parseInt(scopeInp?.value || '1', 10) || 0);
             const modPrioVal = prioInp?.value.trim() || '';
-            const url = `app://func?Call=cNode&Cmd=compile&Name=${encodeURIComponent(nodeName)}&Scope=${scopeVal}&Priority=${encodeURIComponent(modPrioVal)}&Code=${encodeURIComponent(code)}`;
+            const url = isGpu
+                ? `app://func?Call=gpu&CMD=compileModule&Name=${encodeURIComponent(nodeName)}&Code=${encodeURIComponent(code)}`
+                : `app://func?Call=cNode&Cmd=compile&Name=${encodeURIComponent(nodeName)}&Scope=${scopeVal}&Priority=${encodeURIComponent(modPrioVal)}&Code=${encodeURIComponent(code)}`;
             const res = await fetch(url);
             const raw = (await res.text()).trim();
             const elapsed = (performance.now() - t0).toFixed(2);
@@ -139,11 +150,13 @@ export function buildCodeNode() {
             const parsed = JSON.parse(raw);
             if (parsed.ok) {
                 const count = (parsed.functions || []).length;
-                setCustomFunctionsForNode(parsed.codeNode || nodeName, parsed.functions || []);
+                setCustomFunctionsForNode(parsed.codeNode || nodeName, parsed.functions || [], dim);
                 renderRegisteredFns(parsed.functions || []);
                 responseBox.style.color = '#4ade80';
-                responseBox.textContent = `Compiled to Custom (${count} fn${count === 1 ? '' : 's'})`;
-                logToConsole(`Code Node [${parsed.codeNode}] compiled in ${elapsed} ms (${count} functions registered to Custom).`);
+                responseBox.textContent = isGpu
+                    ? `OpenCL C99 Valid (${count} fn${count === 1 ? '' : 's'})`
+                    : `Compiled to Custom (${count} fn${count === 1 ? '' : 's'})`;
+                logToConsole(`${isGpu ? 'GPU' : 'Code'} Node [${parsed.codeNode}] compiled in ${elapsed} ms (${count} functions registered).`);
                 return { ok: true };
             }
             const errMsg = parsed.error || 'Compilation failed';
@@ -163,11 +176,33 @@ export function buildCodeNode() {
         }
     };
 
-    compileBtn.addEventListener('click', () => compileCodeNode());
+    compileBtn.addEventListener('click', () => compileGuard.ensureCompiled({ force: true }));
+
+    const compileGuard = createCompileState(
+        () => JSON.stringify({
+            name: currentNodeName,
+            dim,
+            scopeId: Math.max(0, parseInt(scopeInp?.value || '1', 10) || 0),
+            priority: prioInp?.value.trim() || '',
+            code: codeArea.value
+        }),
+        compileCodeNode,
+        (dirty) => {
+            compileBtn.classList.toggle('is-dirty', dirty);
+        }
+    );
+
+    codeArea.addEventListener('input', () => compileGuard.syncDirtyUi());
+    scopeInp?.addEventListener('input', () => compileGuard.syncDirtyUi());
+    prioInp?.addEventListener('input', () => compileGuard.syncDirtyUi());
+    compileGuard.syncDirtyUi();
 
     nodeEl.querySelector('.btn-remove').addEventListener('click', () => {
         removeCodeNodeFunctions(lastCompiledName || currentNodeName);
-        fetch(`app://func?Call=cNode&Cmd=remove&Name=${encodeURIComponent(lastCompiledName || currentNodeName)}`).catch(() => {});
+        const rmUrl = isGpu
+            ? `app://func?Call=gpu&CMD=removeModule&Name=${encodeURIComponent(lastCompiledName || currentNodeName)}`
+            : `app://func?Call=cNode&Cmd=remove&Name=${encodeURIComponent(lastCompiledName || currentNodeName)}`;
+        fetch(rmUrl).catch(() => {});
         unsubScope();
         ideCtrl.destroy();
         unregisterNode(nodeId);
@@ -177,6 +212,7 @@ export function buildCodeNode() {
     registerNode(nodeId, nodeEl, {
         getData: () => ({
             nodeType: 'codeNode',
+            dimension: dim,
             name: currentNodeName,
             scopeId: Math.max(0, parseInt(scopeInp?.value || '1', 10) || 0),
             priority: prioInp?.value.trim() || '',
@@ -185,8 +221,12 @@ export function buildCodeNode() {
         setName: (nextName) => {
             currentNodeName = String(nextName || '').trim() || currentNodeName;
             titleEl.textContent = currentNodeName;
+            compileGuard.syncDirtyUi();
         },
-        declare: compileCodeNode
+        isDirty: compileGuard.isDirty,
+        markCompiled: compileGuard.markCompiled,
+        ensureCompiled: compileGuard.ensureCompiled,
+        declare: () => compileGuard.ensureCompiled()
     });
 
     return { element: nodeEl, index: codeNodeCounter, id: nodeId, syncEditor: ideCtrl.syncEditorVisuals };

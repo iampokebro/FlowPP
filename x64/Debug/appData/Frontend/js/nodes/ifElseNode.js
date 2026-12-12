@@ -50,12 +50,15 @@ function evaluateOp(op, rawA, rawB) {
     }
 }
 
-export function buildIfElseNode({ operator = '==' } = {}) {
+export function buildIfElseNode({ operator = '==', dimension = 'coding' } = {}) {
     ifElseCounter++;
+    const dim = String(dimension || '').trim().toLowerCase() === 'gpu' ? 'gpu' : 'coding';
+    const isGpu = dim === 'gpu';
     const nodeEl = document.createElement('div');
     const nodeId = generateNodeId('ifelse');
-    nodeEl.className = 'bp-node flow-node ifelse-node';
+    nodeEl.className = `bp-node flow-node ifelse-node${isGpu ? ' gpu-dim-node' : ''}`;
     nodeEl.dataset.nodeId = nodeId;
+    nodeEl.dataset.dimension = dim;
 
     const opOptions = OPERATORS.map(op =>
         `<option value="${op}" ${op === operator ? 'selected' : ''}>${op}</option>`
@@ -71,6 +74,7 @@ export function buildIfElseNode({ operator = '==' } = {}) {
                       title="Input Run Signal (Evaluates Expression)"></span>
                 <span class="exec-pin"></span>
                 <span>If / Else #${ifElseCounter}</span>
+                ${isGpu ? '<span class="ws-dim-badge is-gpu">GPU</span>' : ''}
             </div>
             <div class="lspace-header-actions">
                 <div class="bp-socket-stack">
@@ -163,7 +167,7 @@ export function buildIfElseNode({ operator = '==' } = {}) {
         return fallbackText;
     };
 
-    const evaluateAndEmit = async (cycleId, threadId, runEpoch, entryA, entryB) => {
+    const evaluateAndEmit = async (cycleId, threadId, runEpoch, entryA, entryB, srcSignal = null) => {
         if (isCycleStopped(cycleId, runEpoch)) return;
         const workToken = beginWork(nodeId, cycleId);
         const t0 = performance.now();
@@ -191,8 +195,11 @@ export function buildIfElseNode({ operator = '==' } = {}) {
                 runEpoch,
                 cycleId,
                 threadId,
+                canvas: nodeEl._flowCanvas || srcSignal?.canvas,
                 active: true,
-                conditionResult: result
+                conditionResult: result,
+                returnCollector: srcSignal?.returnCollector,
+                isRemoteDimension: srcSignal?.isRemoteDimension
             });
         } finally {
             endWork(workToken);
@@ -220,6 +227,8 @@ export function buildIfElseNode({ operator = '==' } = {}) {
     registerNode(nodeId, nodeEl, {
         getData: () => ({
             nodeType: 'ifElse',
+            dimension: dim,
+            isGpu,
             operator: opSelect.value,
             valA: valAInput.value,
             valB: valBInput.value
@@ -257,7 +266,7 @@ export function buildIfElseNode({ operator = '==' } = {}) {
 
             cycleBarrier.delete(cycleId);
             const mergedThread = entry.threadId || entry.a?.threadId || entry.b?.threadId || signal.threadId || 'Sync';
-            await evaluateAndEmit(cycleId, mergedThread, runEpoch, entry.a, entry.b);
+            await evaluateAndEmit(cycleId, mergedThread, runEpoch, entry.a, entry.b, signal);
         }
     });
 

@@ -238,11 +238,12 @@ public:
         return true;
     }
 
-    bool compileFunction(ManagerBase& MB, std::string& FnName, std::string& GroupName, std::string& sourceCode) {
+    bool compileFunction(ManagerBase& MB, std::string& FnName, std::string& GroupName, std::string& sourceCode, const std::string& exportSymbol = "") {
         using fn = void(*)(ManagerVariableBridge* Local, ManagerVariableBridge* Global);
 
         ++s_compilationCounter;
-        void* symAddr = compileRawSymbol(FnName, sourceCode, FnName);
+        const std::string& sym = exportSymbol.empty() ? FnName : exportSymbol;
+        void* symAddr = compileRawSymbol(sym, sourceCode, sym);
         if (!symAddr) {
             std::cerr << "In-process Clang/LLVM JIT compilation failed for " << FnName << ":\n"
                       << m_lastError << "\n";

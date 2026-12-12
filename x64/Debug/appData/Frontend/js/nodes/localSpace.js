@@ -1,8 +1,9 @@
 import { generateNodeId, registerNode, unregisterNode } from '../getID.js';
-import { fetchVarSpaces, fetchSpaceVars, subscribeVarSpaces } from '../varSpaceRegistry.js';
+import { fetchVarSpaces, fetchSpaceVars, getCachedVarSpaces, subscribeVarSpaces } from '../varSpaceRegistry.js';
 import { bindHeaderScopeInput } from '../scopeRegistry.js';
+import { openMatrixModal } from './matrixVisualizer.js';
 
-const VAR_TYPES = ['int', 'float', 'double', 'char', 'string', 'bool'];
+const VAR_TYPES = ['int', 'float', 'double', 'char', 'string', 'bool', 'array', 'vector', 'matrix'];
 
 const TYPE_COLORS = {
     int: '#3b82f6',
@@ -10,7 +11,10 @@ const TYPE_COLORS = {
     double: '#06b6d4',
     char: '#f59e0b',
     string: '#ec4899',
-    bool: '#ef4444'
+    bool: '#ef4444',
+    array: '#a855f7',
+    vector: '#f97316',
+    matrix: '#10b981'
 };
 
 const DEFAULT_VALUES = {
@@ -19,7 +23,10 @@ const DEFAULT_VALUES = {
     double: '0.0',
     char: 'a',
     string: '',
-    bool: 'false'
+    bool: 'false',
+    array: '0, 0, 0, 0',
+    vector: '1, 2, 3, 4',
+    matrix: '1, 0, 0, 0, 1, 0, 0, 0, 1'
 };
 
 let modalCounter = 0;
@@ -152,10 +159,12 @@ function openEditValueModal({ spaceName, type, varName, currentValue, onUpdated 
     }, 10);
 }
 
-function createVariableStrip({ spaceName, type, varName, value, locked = false, onDeleted }) {
+function createVariableStrip({ spaceName, type, varName, value, locked = false, rows = 3, cols = 3, elemType = 'double', data = null, isGpuBuf = false, onDeleted }) {
     const color = getTypeColor(type);
     let currentValue = value;
     let isLocked = Boolean(locked);
+    let curData = Array.isArray(data) ? data : null;
+    const isMatrix = String(type || '').toLowerCase() === 'matrix';
 
     const stripEl = document.createElement('div');
     stripEl.className = 'lspace-var-strip';
@@ -165,15 +174,17 @@ function createVariableStrip({ spaceName, type, varName, value, locked = false, 
     stripEl.innerHTML = `
         <button type="button" class="lspace-var-del" title="Delete Variable">🗑</button>
         <button type="button" class="lspace-var-lock${isLocked ? ' is-locked' : ''}" title="${isLocked ? 'Locked (Read-Only) — Click to unlock' : 'Unlocked — Click to lock read-only'}">${isLocked ? '🔒' : '🔓'}</button>
-        <span class="lspace-var-type" style="color: ${color};">${escapeHtml(type)}</span>
+        <span class="lspace-var-type" style="color: ${color};">${escapeHtml(isMatrix ? `${type} ${rows}×${cols}` : type)}</span>
         <span class="lspace-var-name lspace-var-editable" title="Click to change value">${escapeHtml(varName)}</span>
         <span class="lspace-var-val lspace-var-editable" title="Click to change value">${escapeHtml(formatStripValue(type, currentValue))}</span>
+        ${isMatrix ? '<button type="button" class="lspace-var-grid-btn" title="Open Visual Matrix Grid">Grid</button>' : ''}
     `;
 
     const delBtn = stripEl.querySelector('.lspace-var-del');
     const lockBtn = stripEl.querySelector('.lspace-var-lock');
     const nameEl = stripEl.querySelector('.lspace-var-name');
     const valEl = stripEl.querySelector('.lspace-var-val');
+    const gridBtn = stripEl.querySelector('.lspace-var-grid-btn');
 
     lockBtn?.addEventListener('click', async () => {
         const nextLocked = !isLocked;
@@ -192,7 +203,33 @@ function createVariableStrip({ spaceName, type, varName, value, locked = false, 
         }
     });
 
+    const openMatrixInspector = () => {
+        openMatrixModal({
+            title: isGpuBuf ? 'GPU Matrix' : `${spaceName} Matrix`,
+            name: varName,
+            rows: rows || 3,
+            cols: cols || 3,
+            data: curData || currentValue,
+            elemType: elemType || 'double',
+            isGpu: isGpuBuf || spaceName === 'GPU',
+            editable: !isLocked,
+            onCellCommit: async (r, c, newVal, nextArr) => {
+                curData = nextArr;
+                if (isGpuBuf) {
+                    await fetch(`app://func?Call=gpu&CMD=setBufferCell&Name=${encodeURIComponent(varName)}&Row=${r}&Col=${c}&Val=${encodeURIComponent(newVal)}`);
+                } else {
+                    await fetch(`app://func?Call=lvSpace&SName=${encodeURIComponent(spaceName)}&VName=${encodeURIComponent(varName)}&CMD=SET_CELL&Row=${r}&Col=${c}&Val=${encodeURIComponent(newVal)}`);
+                    fetchVarSpaces();
+                }
+            }
+        });
+    };
+
     const handleOpenEdit = () => {
+        if (isMatrix) {
+            openMatrixInspector();
+            return;
+        }
         openEditValueModal({
             spaceName,
             type,
@@ -205,17 +242,20 @@ function createVariableStrip({ spaceName, type, varName, value, locked = false, 
         });
     };
 
+    gridBtn?.addEventListener('click', openMatrixInspector);
     nameEl.addEventListener('click', handleOpenEdit);
     valEl.addEventListener('click', handleOpenEdit);
 
     delBtn.addEventListener('click', async () => {
-        const url = `app://func?Call=lvSpace&SName=${encodeURIComponent(spaceName)}&VName=${encodeURIComponent(varName)}&CMD=D`;
+        const url = isGpuBuf
+            ? `app://func?Call=gpu&CMD=removeBuffer&Name=${encodeURIComponent(varName)}`
+            : `app://func?Call=lvSpace&SName=${encodeURIComponent(spaceName)}&VName=${encodeURIComponent(varName)}&CMD=D`;
         delBtn.disabled = true;
 
         try {
             const res = await fetch(url);
             const rawText = (await res.text()).trim();
-            const isSuccess = res.ok && rawText === 'Successful';
+            const isSuccess = isGpuBuf ? res.ok : (res.ok && rawText === 'Successful');
 
             if (isSuccess) {
                 if (onDeleted) onDeleted();
@@ -261,10 +301,10 @@ function openCreateVariableModal({ spaceName, onCreated }) {
                 </select>
 
                 <label class="lspace-label">Name</label>
-                <input type="text" class="lspace-input lspace-var-name-input" value="Var1" placeholder="Variable name...">
+                <input type="text" class="lspace-input lspace-var-name-input" value="" placeholder="Name...">
 
                 <label class="lspace-label">Value</label>
-                <input type="text" class="lspace-input lspace-var-val-input" value="${DEFAULT_VALUES.int}" placeholder="Variable value...">
+                <input type="text" class="lspace-input lspace-var-val-input" value="" placeholder="Value...">
 
                 <button type="button" class="lspace-btn-add lspace-var-create-btn">Create</button>
             </div>
@@ -289,9 +329,6 @@ function openCreateVariableModal({ spaceName, onCreated }) {
 
     typeSelect.addEventListener('change', () => {
         applySelectColor(typeSelect);
-        if (!userEditedValue) {
-            valInput.value = DEFAULT_VALUES[typeSelect.value] ?? '';
-        }
     });
 
     valInput.addEventListener('input', () => {
@@ -382,23 +419,48 @@ export function buildLocalSpaceNode({ name, response, isOk, initialVars = [] }) 
         locked: Boolean(v.Locked ?? v.locked)
     })) : [];
 
-    registerNode(nodeId, nodeEl, () => ({
-        nodeType: 'LocalSpace',
-        spaceName: name,
-        variables: variables.map(v => ({ ...v }))
-    }));
+    let currentAddress = '';
+    const updateSpacePointer = () => {
+        const match = getCachedVarSpaces().find(s => s.Name === name);
+        if (match?.Address) currentAddress = match.Address;
+        const pinEl = nodeEl.querySelector('.wire-pin[data-pin-name="space_out"]');
+        if (pinEl) pinEl.dataset.storedValue = currentAddress || name;
+    };
+
+    registerNode(nodeId, nodeEl, {
+        getData: () => ({
+            nodeType: (name === 'GPU' || name === 'gpu') ? 'GpuSpace' : 'LocalSpace',
+            spaceName: name,
+            address: currentAddress,
+            variables: variables.map(v => ({ ...v }))
+        }),
+        getPinValue: (pinName) => {
+            if (pinName === 'space_out' || pinName === 'out') {
+                const match = getCachedVarSpaces().find(s => s.Name === name);
+                return match?.Address || currentAddress || name;
+            }
+            return undefined;
+        }
+    });
+
+    const isBuiltinGlobal = name === 'Global';
+    const isGpu = name === 'GPU';
+    const dimBadge = isGpu ? '<span class="ws-dim-badge is-gpu">GPU</span>' : '';
+    const hdrPrefix = isGpu ? 'GPU Space' : 'LocalSpace';
+    if (isGpu) nodeEl.classList.add('gpu-dim-node');
 
     nodeEl.innerHTML = `
         <div class="bp-header">
             <div class="bp-title">
                 <span class="exec-pin"></span>
-                <span>LocalSpace : ${escapeHtml(name)}</span>
-                <span class="node-scope-wrap" title="Scope ID (blocks access from smaller scopes)">S:<input type="number" class="node-scope-inp" min="0" value="${name === 'Global' ? 0 : 1}"></span>
+                <span>${hdrPrefix} : ${escapeHtml(name)}</span>
+                ${dimBadge}
+                <span class="node-scope-wrap" title="Scope ID (blocks access from smaller scopes)">S:<input type="number" class="node-scope-inp" min="0" value="${(isBuiltinGlobal || isGpu) ? 0 : 1}"></span>
             </div>
             <div class="lspace-header-actions">
                 <button type="button" class="btn-refresh-space" title="Refresh Space Variables">↻</button>
-                <button type="button" class="btn-clear-var" title="Clear LocalSpace Variables">🧹</button>
-                ${name === 'Global' ? '' : '<button type="button" class="btn-delete-space" title="Delete LocalSpace">🗑</button>'}
+                <button type="button" class="btn-clear-var" title="Clear ${hdrPrefix} Variables">🧹</button>
+                ${(isBuiltinGlobal || isGpu) ? '' : '<button type="button" class="btn-delete-space" title="Delete LocalSpace">🗑</button>'}
                 <span class="wire-pin wire-pin--data wire-pin--out wire-out" data-pin="out" data-pin-kind="data" data-pin-name="space_out" data-space="${escapeHtml(name)}" title="Output Pointer"></span>
                 <button type="button" class="btn-remove" title="Cancel / Close Node">×</button>
             </div>
@@ -425,7 +487,7 @@ export function buildLocalSpaceNode({ name, response, isOk, initialVars = [] }) 
     const scopeInp = nodeEl.querySelector('.node-scope-inp');
 
     const unsubScope = bindHeaderScopeInput(scopeInp, {
-        lockedZero: name === 'Global',
+        lockedZero: isBuiltinGlobal || isGpu,
         onSync: async (nextScope) => {
             try {
                 await fetch(`app://func?Call=lSpace&SName=${encodeURIComponent(name)}&CMD=S&Scope=${nextScope}`);
@@ -446,14 +508,34 @@ export function buildLocalSpaceNode({ name, response, isOk, initialVars = [] }) 
         varsListEl.appendChild(stripEl);
     };
 
-    const syncVarsFromList = (liveVars) => {
+    const syncVarsFromList = (liveVars, extraGpuBufs = null) => {
         if (!Array.isArray(liveVars)) return;
         variables = liveVars.map(v => ({
             type: v.Type || v.type || 'int',
             varName: v.Name || v.varName || '',
             value: String(v.Value ?? v.value ?? ''),
-            locked: Boolean(v.Locked ?? v.locked)
+            locked: Boolean(v.Locked ?? v.locked),
+            rows: v.Rows ?? 3,
+            cols: v.Cols ?? 3,
+            elemType: v.ElemType || 'double',
+            data: Array.isArray(v.Data) ? v.Data : null,
+            isGpuBuf: false
         }));
+        if (Array.isArray(extraGpuBufs)) {
+            for (const b of extraGpuBufs) {
+                variables.push({
+                    type: b.kind || 'array',
+                    varName: b.name,
+                    value: b.preview || '',
+                    locked: false,
+                    rows: b.rows || 1,
+                    cols: b.cols || b.count || 1,
+                    elemType: b.type || 'float',
+                    data: Array.isArray(b.data) ? b.data : null,
+                    isGpuBuf: true
+                });
+            }
+        }
         varsListEl.innerHTML = '';
         variables.forEach(renderVariableStrip);
     };
@@ -468,6 +550,7 @@ export function buildLocalSpaceNode({ name, response, isOk, initialVars = [] }) 
     const unsubscribe = subscribeVarSpaces((spaces) => {
         const match = spaces.find(s => s.Name === name);
         if (match) {
+            updateSpacePointer();
             if (scopeInp && typeof match.ScopeId === 'number' && name !== 'Global' && document.activeElement !== scopeInp) {
                 scopeInp.value = String(match.ScopeId);
             }
@@ -476,6 +559,7 @@ export function buildLocalSpaceNode({ name, response, isOk, initialVars = [] }) 
             }
         }
     });
+    fetchVarSpaces().then(() => updateSpacePointer());
 
     respBox.style.color = isOk ? '#4ade80' : '#f87171';
 
@@ -485,7 +569,15 @@ export function buildLocalSpaceNode({ name, response, isOk, initialVars = [] }) 
         respBox.textContent = 'Refreshing...';
         try {
             const liveVars = await fetchSpaceVars(name);
-            syncVarsFromList(liveVars);
+            let extraBufs = null;
+            if (isGpu) {
+                try {
+                    const bRes = await fetch('app://func?Call=gpu&CMD=listBuffers');
+                    const bParsed = JSON.parse((await bRes.text()).trim());
+                    if (bParsed?.ok && Array.isArray(bParsed.buffers)) extraBufs = bParsed.buffers;
+                } catch (_) {}
+            }
+            syncVarsFromList(liveVars, extraBufs);
             respBox.style.color = '#4ade80';
             respBox.textContent = `Refreshed (${variables.length} vars)`;
         } catch (err) {

@@ -112,7 +112,7 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
-      <AdditionalIncludeDirectories>$(ProjectDir)LLVM_DIR\include;$(ProjectDir)CEF_ROOT;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)LLVM_DIR\include;$(ProjectDir)CEF_ROOT;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <DisableSpecificWarnings>4146;%(DisableSpecificWarnings)</DisableSpecificWarnings>
     </ClCompile>
     <Link>
@@ -144,7 +144,7 @@ uuid.lib;libclang.lib</AdditionalDependencies>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
-      <AdditionalIncludeDirectories>$(ProjectDir)LLVM_DIR\include;$(ProjectDir)CEF_ROOT;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)LLVM_DIR\include;$(ProjectDir)CEF_ROOT;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <DisableSpecificWarnings>4146;%(DisableSpecificWarnings)</DisableSpecificWarnings>
     </ClCompile>
     <Link>
@@ -175,6 +175,7 @@ uuid.lib;libclang.lib</AdditionalDependencies>
   <ItemGroup>
     <ClInclude Include="Backend\DataManager.h" />
     <ClInclude Include="Backend\DefinationMaster.h" />
+    <ClInclude Include="Backend\OpenCLRuntime.h" />
     <ClInclude Include="Backend\PlatformLogs.h" />
     <ClInclude Include="Backend\PlatformPaths.h" />
     <ClInclude Include="Backend\Functionlity\FlyCompiler\FlyClangJIT.h" />

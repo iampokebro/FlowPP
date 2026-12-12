@@ -51,11 +51,12 @@ public:
 			Fn.Code = Code;
 			Fn.scopeId = scopeId;
 			Fn.Priority = priority;
+			Fn.ExportSymbol.clear();
 			Fn.Local = nullptr;
 			Fn.Global = nullptr;
 			Fn.Compile(1, 1, GlobalIncludes, IncludeGroups, ProjectDir, IncludeEntireProject);
 			if (!Fn.CompileError.empty()) { lastError = Fn.CompileError; return false; }
-			if (!FC.compileFunction(MB, FuncName, FuncGroup, Fn.Code)) { lastError = FC.getLastError(); return false; }
+			if (!FC.compileFunction(MB, FuncName, FuncGroup, Fn.Code, Fn.ExportSymbol)) { lastError = FC.getLastError(); return false; }
 			it->second = std::move(Fn);
 			return true;
 		}
@@ -71,7 +72,7 @@ public:
 		Fn.Compile(1, 1, GlobalIncludes, IncludeGroups, ProjectDir, IncludeEntireProject);
 		if (!Fn.CompileError.empty()) { lastError = Fn.CompileError; return false; }
 
-		if (!FC.compileFunction(MB, FuncName, FuncGroup, Fn.Code)) { lastError = FC.getLastError(); return false; }
+		if (!FC.compileFunction(MB, FuncName, FuncGroup, Fn.Code, Fn.ExportSymbol)) { lastError = FC.getLastError(); return false; }
 		Handler[FuncName] = std::move(Fn);
 		return true;
 	}

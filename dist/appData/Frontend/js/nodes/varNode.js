@@ -5,6 +5,8 @@ import {
     getCachedVarSpaces,
     subscribeVarSpaces
 } from '../varSpaceRegistry.js';
+import { rankFuzzyItems } from '../fuzzySearch.js';
+import { attachSearchableTypePicker, buildTypeOptionList } from '../typePicker.js';
 import {
     beginWork,
     emitSignal,
@@ -16,14 +18,17 @@ import {
     reportNodeError
 } from '../flowEngine.js';
 
-const VAR_TYPES = ['int', 'float', 'double', 'char', 'string', 'bool'];
+const VAR_TYPES = ['int', 'float', 'double', 'char', 'string', 'bool', 'array', 'vector', 'matrix'];
 const DEFAULT_VALUES = {
     int: '0',
     float: '0.0',
     double: '0.0',
     char: 'a',
     string: '',
-    bool: 'false'
+    bool: 'false',
+    array: '0, 0, 0, 0',
+    vector: '1, 2, 3, 4',
+    matrix: '1, 0, 0, 0, 1, 0, 0, 0, 1'
 };
 
 let varNodeCounter = 0;
@@ -38,20 +43,26 @@ function escapeHtml(str) {
 
 function attachSpacePicker(spaceInput, spaceDropdown, isLockedFn, onChosen) {
     const render = () => {
-        const q = spaceInput.value.trim().toLowerCase();
-        const spaces = getCachedVarSpaces().filter(s =>
-            s.Name.toLowerCase().includes(q) || (s.Address || '').toLowerCase().includes(q)
-        );
-        if (spaces.length === 0) {
+        const q = spaceInput.value.trim();
+        const ranked = rankFuzzyItems(getCachedVarSpaces(), q, (s) => [
+            { text: s.Name, weight: 1.4 },
+            { text: s.Address, weight: 0.7 },
+            { text: s.Global ? 'global' : 'local', weight: 0.85, tag: 'related' }
+        ]);
+        if (ranked.length === 0) {
             spaceDropdown.innerHTML = `<div class="sfunc-option-empty">Global (default)</div>`;
             return;
         }
-        spaceDropdown.innerHTML = spaces.map(s => `
-            <div class="sfunc-option" data-space="${escapeHtml(s.Name)}">
-                <span class="sfunc-option-name">${escapeHtml(s.Name)}</span>
-                <span class="sfunc-option-meta">${s.Global ? 'global' : 'local'}</span>
-            </div>
-        `).join('');
+        spaceDropdown.innerHTML = ranked.map(({ item: s, matchKind }) => {
+            const pill = matchKind === 'spell' ? ` <span class="search-match-pill">~Spell</span>`
+                : (matchKind === 'fuzzy' || matchKind === 'related') ? ` <span class="search-match-pill is-related">Related</span>` : '';
+            return `
+                <div class="sfunc-option" data-space="${escapeHtml(s.Name)}">
+                    <span class="sfunc-option-name">${escapeHtml(s.Name)}${pill}</span>
+                    <span class="sfunc-option-meta">${s.Global ? 'global' : 'local'}</span>
+                </div>
+            `;
+        }).join('');
         spaceDropdown.querySelectorAll('.sfunc-option').forEach(opt => {
             opt.addEventListener('mousedown', (e) => {
                 e.preventDefault();
@@ -112,20 +123,26 @@ function attachVarSpaceLookup({
     };
 
     const renderNameDropdown = () => {
-        const q = nameInput.value.trim().toLowerCase();
-        const matches = spaceVars.filter(v =>
-            v.Name.toLowerCase().includes(q) || v.Type.toLowerCase().includes(q)
-        );
-        if (matches.length === 0) {
+        const q = nameInput.value.trim();
+        const ranked = rankFuzzyItems(spaceVars, q, (v) => [
+            { text: v.Name, weight: 1.4 },
+            { text: v.Type, weight: 0.9, tag: 'related' },
+            { text: String(v.Value ?? ''), weight: 0.65, tag: 'related' }
+        ]);
+        if (ranked.length === 0) {
             nameDropdown.innerHTML = `<div class="sfunc-option-empty">No vars in ${escapeHtml(effectiveSpace())}</div>`;
             return;
         }
-        nameDropdown.innerHTML = matches.map(v => `
-            <div class="sfunc-option" data-name="${escapeHtml(v.Name)}" data-type="${escapeHtml(v.Type)}" data-val="${escapeHtml(v.Value)}">
-                <span class="sfunc-option-name">${escapeHtml(v.Name)}</span>
-                <span class="sfunc-option-meta">${escapeHtml(v.Type)} • ${escapeHtml(v.Value)}</span>
-            </div>
-        `).join('');
+        nameDropdown.innerHTML = ranked.map(({ item: v, matchKind }) => {
+            const pill = matchKind === 'spell' ? ` <span class="search-match-pill">~Spell</span>`
+                : (matchKind === 'fuzzy' || matchKind === 'related') ? ` <span class="search-match-pill is-related">Related</span>` : '';
+            return `
+                <div class="sfunc-option" data-name="${escapeHtml(v.Name)}" data-type="${escapeHtml(v.Type)}" data-val="${escapeHtml(v.Value)}">
+                    <span class="sfunc-option-name">${escapeHtml(v.Name)}${pill}</span>
+                    <span class="sfunc-option-meta">${escapeHtml(v.Type)} • ${escapeHtml(v.Value)}</span>
+                </div>
+            `;
+        }).join('');
         nameDropdown.querySelectorAll('.sfunc-option').forEach(opt => {
             opt.addEventListener('mousedown', (e) => {
                 e.preventDefault();
@@ -173,7 +190,7 @@ function attachVarSpaceLookup({
         const connectedId = e.detail.sourceNodeId;
         if (connectedId) {
             const src = getID(connectedId);
-            if (src?.spaceName && src.nodeType === 'LocalSpace') {
+            if (src?.spaceName && (src.nodeType === 'LocalSpace' || src.nodeType === 'GpuSpace')) {
                 wiredSpace = src.spaceName;
                 spaceInput.value = wiredSpace;
                 spaceInput.readOnly = true;
@@ -212,27 +229,28 @@ function attachVarSpaceLookup({
 }
 
 // Initialization-only variable node: no input/output signal pins, manual Create/Update button
-export function buildCreateVarNode({ spaceName = 'Global', varName = '', varType = 'int' } = {}) {
+export function buildCreateVarNode({ spaceName = '', varName = '', varType = 'int', val = '', isGpu = false } = {}) {
     varNodeCounter++;
-    const initialSpace = (spaceName || 'Global').trim() || 'Global';
+    const gpuFlag = Boolean(isGpu);
+    const defaultSpace = gpuFlag ? 'GPU' : 'Global';
+    const initialSpace = (spaceName ?? '').trim();
+    const prefix = gpuFlag ? 'GPU Create' : 'Create';
     let selectedType = varType || 'int';
     let selectedAddress = '';
-    let valueSnapshot = DEFAULT_VALUES[selectedType] ?? '0';
+    let valueSnapshot = (val !== undefined && val !== null) ? String(val) : '';
 
     const nodeEl = document.createElement('div');
     const nodeId = generateNodeId('varc');
-    nodeEl.className = 'bp-node var-node var-init-node';
+    nodeEl.className = `bp-node var-node var-init-node${gpuFlag ? ' gpu-dim-node' : ''}`;
     nodeEl.dataset.nodeId = nodeId;
-
-    const typeOptions = VAR_TYPES.map(t =>
-        `<option value="${t}" ${t === selectedType ? 'selected' : ''}>${t}</option>`
-    ).join('');
+    if (gpuFlag) nodeEl.dataset.dimension = 'gpu';
 
     nodeEl.innerHTML = `
         <div class="bp-header">
             <div class="bp-title">
                 <span class="exec-pin"></span>
-                <span class="var-node-title">${varName ? `Create : ${escapeHtml(varName)}` : `Create Var #${varNodeCounter}`}</span>
+                <span class="var-node-title">${varName ? `${prefix} : ${escapeHtml(varName)}` : `${prefix} Var #${varNodeCounter}`}</span>
+                ${gpuFlag ? '<span class="ws-dim-badge is-gpu">GPU</span>' : ''}
             </div>
             <div class="lspace-header-actions">
                 <div class="bp-socket-stack">
@@ -250,7 +268,10 @@ export function buildCreateVarNode({ spaceName = 'Global', varName = '', varType
                 <div class="sfunc-dropdown var-space-dropdown hidden"></div>
             </div>
             <div class="var-row-2col">
-                <select class="lspace-input inp-var-type">${typeOptions}</select>
+                <div class="sfunc-picker var-type-picker">
+                    <input type="text" class="lspace-input inp-var-type" value="${escapeHtml(selectedType)}" placeholder="Type..." autocomplete="off" spellcheck="false">
+                    <div class="sfunc-dropdown var-type-dropdown hidden"></div>
+                </div>
                 <input type="text" class="inp-var-name" value="${escapeHtml(varName)}" placeholder="Name...">
             </div>
             <div class="var-row-action">
@@ -268,6 +289,7 @@ export function buildCreateVarNode({ spaceName = 'Global', varName = '', varType
     const spaceInput = nodeEl.querySelector('.inp-var-space');
     const spaceDropdown = nodeEl.querySelector('.var-space-dropdown');
     const typeSelect = nodeEl.querySelector('.inp-var-type');
+    const typeDropdown = nodeEl.querySelector('.var-type-dropdown');
     const nameInput = nodeEl.querySelector('.inp-var-name');
     const valInput = nodeEl.querySelector('.inp-var-val');
     const execBtn = nodeEl.querySelector('.btn-var-exec');
@@ -275,7 +297,7 @@ export function buildCreateVarNode({ spaceName = 'Global', varName = '', varType
     const statusMsgEl = nodeEl.querySelector('.var-status-msg');
     const varOutPin = nodeEl.querySelector('.wire-pin[data-pin-name="var_out"]');
 
-    const effectiveSpace = () => spaceInput.value.trim() || 'Global';
+    const effectiveSpace = () => spaceInput.value.trim() || defaultSpace;
 
     attachSpacePicker(spaceInput, spaceDropdown, () => false, (chosen) => {
         const match = getCachedVarSpaces().find(s => s.Name === chosen);
@@ -284,15 +306,27 @@ export function buildCreateVarNode({ spaceName = 'Global', varName = '', varType
         statusMsgEl.textContent = `Space: ${chosen}`;
     });
 
+    const detachTypePicker = attachSearchableTypePicker({
+        inputEl: typeSelect,
+        dropdownEl: typeDropdown,
+        getOptions: () => buildTypeOptionList({
+            mode: gpuFlag ? 'gpuType' : 'varType',
+            dimension: gpuFlag ? 'gpu' : 'coding'
+        }),
+        onPicked: (chosen) => {
+            selectedType = chosen || 'int';
+            valueSnapshot = valInput.value;
+        }
+    });
+
     typeSelect.addEventListener('change', () => {
-        selectedType = typeSelect.value;
-        valInput.value = DEFAULT_VALUES[selectedType] ?? '';
+        selectedType = typeSelect.value.trim() || 'int';
         valueSnapshot = valInput.value;
     });
 
     nameInput.addEventListener('input', () => {
         const v = nameInput.value.trim();
-        titleEl.textContent = v ? `Create : ${v}` : `Create Var #${varNodeCounter}`;
+        titleEl.textContent = v ? `${prefix} : ${v}` : `${prefix} Var #${varNodeCounter}`;
     });
 
     valInput.addEventListener('input', () => {
@@ -327,8 +361,12 @@ export function buildCreateVarNode({ spaceName = 'Global', varName = '', varType
 
             if (ok) {
                 valueSnapshot = val;
-                if (varOutPin) varOutPin.dataset.storedValue = valueSnapshot;
-                titleEl.textContent = `Create : ${vname}`;
+                if (varOutPin) {
+                    varOutPin.dataset.storedValue = valueSnapshot;
+                    varOutPin.dataset.varType = vtype;
+                    varOutPin.dataset.fullType = vtype;
+                }
+                titleEl.textContent = `${prefix} : ${vname}`;
                 await fetchVarSpaces();
                 return { ok: true };
             }
@@ -346,6 +384,7 @@ export function buildCreateVarNode({ spaceName = 'Global', varName = '', varType
     registerNode(nodeId, nodeEl, {
         getData: () => ({
             nodeType: 'varCreate',
+            isGpu: gpuFlag,
             spaceName: effectiveSpace(),
             varName: nameInput.value.trim(),
             varType: typeSelect.value,
@@ -357,6 +396,7 @@ export function buildCreateVarNode({ spaceName = 'Global', varName = '', varType
     });
 
     nodeEl.querySelector('.btn-remove').addEventListener('click', () => {
+        detachTypePicker?.();
         unregisterNode(nodeId);
         nodeEl.remove();
     });
@@ -365,8 +405,12 @@ export function buildCreateVarNode({ spaceName = 'Global', varName = '', varType
 }
 
 // Strict variable update node: requires variable to exist (never creates one)
-export function buildUseVarNode({ spaceName = 'Global', varName = '', varType = 'int' } = {}) {
+export function buildUseVarNode({ spaceName = '', varName = '', varType = 'int', isGpu = false } = {}) {
     varNodeCounter++;
+    const gpuFlag = Boolean(isGpu);
+    const defaultSpace = gpuFlag ? 'GPU' : 'Global';
+    const initialSpace = (spaceName || defaultSpace).trim() || defaultSpace;
+    const prefix = gpuFlag ? 'GPU Use' : 'Use';
     let selectedVarName = varName || '';
     let selectedVarType = varType || 'int';
     let selectedAddress = '';
@@ -374,15 +418,17 @@ export function buildUseVarNode({ spaceName = 'Global', varName = '', varType = 
 
     const nodeEl = document.createElement('div');
     const nodeId = generateNodeId('varu');
-    nodeEl.className = 'bp-node var-node';
+    nodeEl.className = `bp-node var-node${gpuFlag ? ' gpu-dim-node' : ''}`;
     nodeEl.dataset.nodeId = nodeId;
+    if (gpuFlag) nodeEl.dataset.dimension = 'gpu';
 
     nodeEl.innerHTML = `
         <div class="bp-header">
             <div class="bp-title">
                 <span class="wire-pin wire-pin--signal wire-in" data-pin="in" data-pin-kind="signal" data-pin-name="exec_in" title="Input Run Signal"></span>
                 <span class="wire-pin wire-pin--data wire-in" data-pin="in" data-pin-kind="data" data-pin-name="var_in" title="Space / Var / Snapshot Input"></span>
-                <span class="var-node-title">${selectedVarName ? `Use : ${escapeHtml(selectedVarName)}` : `Use Var #${varNodeCounter}`}</span>
+                <span class="var-node-title">${selectedVarName ? `${prefix} : ${escapeHtml(selectedVarName)}` : `${prefix} Var #${varNodeCounter}`}</span>
+                ${gpuFlag ? '<span class="ws-dim-badge is-gpu">GPU</span>' : ''}
             </div>
             <div class="lspace-header-actions">
                 <div class="bp-socket-stack">
@@ -400,7 +446,7 @@ export function buildUseVarNode({ spaceName = 'Global', varName = '', varType = 
         </div>
         <div class="bp-body var-body-compact">
             <div class="sfunc-picker">
-                <input type="text" class="inp-var-space" value="${escapeHtml((spaceName || 'Global').trim() || 'Global')}" placeholder="Space (Global)" autocomplete="off">
+                <input type="text" class="inp-var-space" value="${escapeHtml(initialSpace)}" placeholder="Space (${defaultSpace})" autocomplete="off">
                 <div class="sfunc-dropdown var-space-dropdown hidden"></div>
             </div>
             <div class="var-row-2col">
@@ -416,7 +462,7 @@ export function buildUseVarNode({ spaceName = 'Global', varName = '', varType = 
             </div>
             <div class="var-status-bar">
                 <span class="node-timing">⏱ —</span>
-                <span class="var-status-msg">Space: ${escapeHtml((spaceName || 'Global').trim() || 'Global')}</span>
+                <span class="var-status-msg">Space: ${escapeHtml(initialSpace)}</span>
             </div>
         </div>
     `;
@@ -442,11 +488,11 @@ export function buildUseVarNode({ spaceName = 'Global', varName = '', varType = 
         nameInput,
         nameDropdown,
         statusMsgEl,
-        initialSpace: spaceName,
+        initialSpace: initialSpace,
         initialVarName: selectedVarName,
         onTitleSync: (v) => {
             selectedVarName = v;
-            titleEl.textContent = v ? `Use : ${v}` : `Use Var #${varNodeCounter}`;
+            titleEl.textContent = v ? `${prefix} : ${v}` : `${prefix} Var #${varNodeCounter}`;
         },
         onVarPicked: ({ name, type, value }) => {
             selectedVarName = name;
@@ -459,7 +505,7 @@ export function buildUseVarNode({ spaceName = 'Global', varName = '', varType = 
                 valueSnapshot = value;
                 if (varOutPin) varOutPin.dataset.storedValue = valueSnapshot;
             }
-            titleEl.textContent = `Use : ${name}`;
+            titleEl.textContent = `${prefix} : ${name}`;
         },
         onSpaceSynced: ({ address, matchVar }) => {
             selectedAddress = address;
@@ -522,8 +568,11 @@ export function buildUseVarNode({ spaceName = 'Global', varName = '', varType = 
                     runEpoch,
                     cycleId,
                     threadId,
+                    canvas: nodeEl._flowCanvas || signal?.canvas,
                     active: true,
-                    value: valueSnapshot
+                    value: valueSnapshot,
+                    returnCollector: signal?.returnCollector,
+                    isRemoteDimension: signal?.isRemoteDimension
                 });
                 return true;
             }
@@ -547,6 +596,7 @@ export function buildUseVarNode({ spaceName = 'Global', varName = '', varType = 
     registerNode(nodeId, nodeEl, {
         getData: () => ({
             nodeType: 'varUse',
+            isGpu: gpuFlag,
             spaceName: lookup.effectiveSpace(),
             varName: nameInput.value.trim(),
             varType: selectedVarType,
@@ -569,23 +619,28 @@ export function buildUseVarNode({ spaceName = 'Global', varName = '', varType = 
 }
 
 // Signal-driven + manual Delete Var node
-export function buildDeleteVarNode({ spaceName = 'Global', varName = '' } = {}) {
+export function buildDeleteVarNode({ spaceName = '', varName = '', isGpu = false } = {}) {
     varNodeCounter++;
+    const gpuFlag = Boolean(isGpu);
+    const defaultSpace = gpuFlag ? 'GPU' : 'Global';
+    const initialSpace = (spaceName || defaultSpace).trim() || defaultSpace;
+    const prefix = gpuFlag ? 'GPU Delete' : 'Delete';
     let selectedVarName = varName || '';
     let selectedVarType = 'var';
 
     const nodeEl = document.createElement('div');
     const nodeId = generateNodeId('vard');
-    nodeEl.className = 'bp-node var-node var-delete-node';
+    nodeEl.className = `bp-node var-node var-delete-node${gpuFlag ? ' gpu-dim-node' : ''}`;
     nodeEl.dataset.nodeId = nodeId;
+    if (gpuFlag) nodeEl.dataset.dimension = 'gpu';
 
-    const initialSpace = (spaceName || 'Global').trim() || 'Global';
     nodeEl.innerHTML = `
         <div class="bp-header">
             <div class="bp-title">
                 <span class="wire-pin wire-pin--signal wire-in" data-pin="in" data-pin-kind="signal" data-pin-name="exec_in" title="Input Run Signal"></span>
                 <span class="wire-pin wire-pin--data wire-in" data-pin="in" data-pin-kind="data" data-pin-name="var_in" title="Optional Space / Var Input"></span>
-                <span class="var-node-title">${selectedVarName ? `Delete : ${escapeHtml(selectedVarName)}` : `Delete Var #${varNodeCounter}`}</span>
+                <span class="var-node-title">${selectedVarName ? `${prefix} : ${escapeHtml(selectedVarName)}` : `${prefix} Var #${varNodeCounter}`}</span>
+                ${gpuFlag ? '<span class="ws-dim-badge is-gpu">GPU</span>' : ''}
             </div>
             <div class="lspace-header-actions">
                 <div class="bp-socket-stack">
@@ -638,17 +693,17 @@ export function buildDeleteVarNode({ spaceName = 'Global', varName = '' } = {}) 
         nameInput,
         nameDropdown,
         statusMsgEl,
-        initialSpace,
+        initialSpace: initialSpace,
         initialVarName: selectedVarName,
         onTitleSync: (v) => {
             selectedVarName = v;
-            titleEl.textContent = v ? `Delete : ${v}` : `Delete Var #${varNodeCounter}`;
+            titleEl.textContent = v ? `${prefix} : ${v}` : `${prefix} Var #${varNodeCounter}`;
         },
         onVarPicked: ({ name, type }) => {
             selectedVarName = name;
             selectedVarType = type || 'var';
             varTypeBadge.textContent = selectedVarType;
-            titleEl.textContent = `Delete : ${name}`;
+            titleEl.textContent = `${prefix} : ${name}`;
         },
         onSpaceSynced: ({ matchVar }) => {
             if (matchVar) {
@@ -696,7 +751,10 @@ export function buildDeleteVarNode({ spaceName = 'Global', varName = '' } = {}) 
                     runEpoch,
                     cycleId,
                     threadId,
-                    active: true
+                    canvas: nodeEl._flowCanvas || signal?.canvas,
+                    active: true,
+                    returnCollector: signal?.returnCollector,
+                    isRemoteDimension: signal?.isRemoteDimension
                 });
                 return true;
             }
@@ -720,6 +778,7 @@ export function buildDeleteVarNode({ spaceName = 'Global', varName = '' } = {}) 
     registerNode(nodeId, nodeEl, {
         getData: () => ({
             nodeType: 'varDelete',
+            isGpu: gpuFlag,
             spaceName: lookup.effectiveSpace(),
             varName: nameInput.value.trim()
         }),

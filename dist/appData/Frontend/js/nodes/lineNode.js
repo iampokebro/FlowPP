@@ -2,6 +2,7 @@ import { escapeHtml, buildIdeEditorMarkup, attachIdeEditorBehavior } from './ide
 import { getCachedVarSpaces, fetchVarSpaces, subscribeVarSpaces } from '../varSpaceRegistry.js';
 import { bindHeaderScopeInput, getGlobalScope, attachSpacePriorityPicker, parseSpacePriorityList, resolvePrimarySpaceAddress } from '../scopeRegistry.js';
 import { generateNodeId, registerNode, unregisterNode } from '../getID.js';
+import { createCompileState, ensureNodesCompiledForCall } from '../compileGuard.js';
 import {
     beginWork,
     emitSignal,
@@ -17,12 +18,16 @@ import { logToConsole } from '../consoleDock.js';
 
 let lineNodeCounter = 0;
 
-export function buildLineNode() {
+export function buildLineNode({ dimension = 'coding' } = {}) {
     lineNodeCounter++;
+    const dim = String(dimension || '').trim().toLowerCase() === 'gpu' ? 'gpu' : 'coding';
+    const isGpu = dim === 'gpu';
+    const defaultScope = isGpu ? 'GPU' : 'Global';
     const nodeEl = document.createElement('div');
     const nodeId = generateNodeId('line');
-    nodeEl.className = 'bp-node init-node line-inst-node';
+    nodeEl.className = `bp-node init-node line-inst-node${isGpu ? ' gpu-dim-node' : ''}`;
     nodeEl.dataset.nodeId = nodeId;
+    nodeEl.dataset.dimension = dim;
 
     nodeEl.innerHTML = `
         <div class="bp-header">
@@ -33,7 +38,8 @@ export function buildLineNode() {
                       data-pin-name="exec_in"
                       title="Input Run Signal"></span>
                 <span class="exec-pin"></span>
-                <span class="line-node-title"><span class="node-type-tag">Inline</span> #${lineNodeCounter}</span>
+                <span class="line-node-title"><span class="node-type-tag">${isGpu ? 'GPU Inline' : 'Inline'}</span> #${lineNodeCounter}</span>
+                ${isGpu ? '<span class="ws-dim-badge is-gpu">GPU</span>' : ''}
                 <span class="node-scope-wrap" title="Caller Scope ID">S:<input type="number" class="node-scope-inp" min="0" value="${getGlobalScope()}"></span>
             </div>
             <div class="lspace-header-actions">
@@ -65,44 +71,45 @@ export function buildLineNode() {
             <div class="init-meta-grid line-meta-grid">
                 <div class="pin-row">
                     <label class="pin-label">
-                        <span class="pin-label-left"><span class="pin-dot"></span>Scope (Space Priority)</span>
-                        <span class="pin-type-badge line-scope-badge">global</span>
+                        <span class="pin-label-left"><span class="pin-dot"></span>Space</span>
+                        <span class="pin-type-badge line-scope-badge">global / struct</span>
                     </label>
                     <div class="param-wire-row sfunc-search-wrap">
                         <span class="wire-pin wire-pin--data wire-in"
                               data-pin="in"
                               data-pin-kind="data"
                               data-pin-name="space_in"
-                              title="Connect LocalSpace / Global"></span>
-                        <input type="text" class="inp-line-scope" value="Global" placeholder="Global or Local1, Local2..." autocomplete="off">
+                              title="Space / Struct"></span>
+                        <input type="text" class="inp-line-scope" value="${defaultScope}" placeholder="${defaultScope}" autocomplete="off">
                         <div class="sfunc-dropdown line-scope-dropdown hidden"></div>
                     </div>
                 </div>
                 <div class="pin-row">
-                    <label class="pin-label"><span class="pin-label-left"><span class="pin-dot"></span>Return Type</span></label>
-                    <input type="text" class="inp-line-rtype" value="int" placeholder="int / double / string / void">
+                    <label class="pin-label"><span class="pin-label-left"><span class="pin-dot"></span>RType</span></label>
+                    <input type="text" class="inp-line-rtype" value="int" placeholder="int / void">
                 </div>
-                <div class="pin-row line-import-col">
-                    <label class="pin-label"><span class="pin-label-left"><span class="pin-dot"></span>Import (#include / $group)</span></label>
-                    <input type="text" class="inp-line-import" placeholder="cmath, $mygroup">
+                <div class="pin-row line-import-col" style="${isGpu ? 'display:none;' : ''}">
+                    <label class="pin-label"><span class="pin-label-left"><span class="pin-dot"></span>Import</span></label>
+                    <input type="text" class="inp-line-import" placeholder="Header or $group">
                 </div>
-                <div class="pin-row line-import-col">
-                    <input type="text" class="inp-priority-mini inp-line-priority" placeholder="Module Priority (optional, e.g. ModB, ModA)">
+                <div class="pin-row line-import-col" style="${isGpu ? 'display:none;' : ''}">
+                    <input type="text" class="inp-priority-mini inp-line-priority" placeholder="Module priority">
                 </div>
             </div>
             <div class="pin-row ide-code-section">
                 <label class="pin-label">
-                    <span class="pin-label-left"><span class="pin-dot"></span>Inline Code (C++ / return / $var / !fn)</span>
-                    <span class="pin-type-badge">Compiles & Executes Live</span>
+                    <span class="pin-label-left"><span class="pin-dot"></span>Code</span>
+                    <span class="pin-type-badge">${isGpu ? 'OpenCL C99' : 'C++'}</span>
                 </label>
                 ${buildIdeEditorMarkup({
-                    placeholder: '// return 2 + 2;\n// or: int k = $R; return k + 1;\n// or: return !myCustomFn(10);',
-                    statusLabel: 'Inline C++ JIT • Alt+F Fullscreen'
+                    placeholder: isGpu ? '// Kernel body...' : '// Inline code...',
+                    statusLabel: isGpu ? 'OpenCL C99' : 'C++'
                 })}
             </div>
         </div>
         <div class="bp-footer init-footer">
             <div class="init-footer-actions">
+                ${isGpu ? '<button type="button" class="btn-compile btn-line-compile" title="Validate OpenCL C99 Kernel">Compile</button>' : ''}
                 <button type="button" class="btn-run">Run</button>
                 <div class="node-timing">⏱ Ready</div>
             </div>
@@ -122,6 +129,7 @@ export function buildLineNode() {
     const codeArea = nodeEl.querySelector('.inp-code');
     const returnBadge = nodeEl.querySelector('.line-return-badge');
     const returnOutPin = nodeEl.querySelector('.wire-pin[data-pin-name="return_out"]');
+    const compileBtn = nodeEl.querySelector('.btn-line-compile');
     const runBtn = nodeEl.querySelector('.btn-run');
     const timingEl = nodeEl.querySelector('.node-timing');
     const responseBox = nodeEl.querySelector('.response-box');
@@ -133,11 +141,15 @@ export function buildLineNode() {
     const updateTitleAndScopeBadge = () => {
         const list = parseSpacePriorityList(scopeInput.value);
         if (list.length > 1) {
-            scopeBadge.textContent = `${list.length} spaces`;
+            scopeBadge.textContent = `${list.length} targets`;
         } else {
             const first = list[0];
             const match = getCachedVarSpaces().find(s => s.Name === first);
-            scopeBadge.textContent = match ? (match.Global ? 'global' : 'local') : (first === 'Global' ? 'global' : 'local');
+            if (match?.IsStruct) {
+                scopeBadge.textContent = `struct:${match.ParentStruct || 'Struct'}`;
+            } else {
+                scopeBadge.textContent = match ? (match.Global ? 'global' : 'local') : (first === 'Global' ? 'global' : 'local');
+            }
         }
         const rt = rtypeInput.value.trim() || 'void';
         titleEl.innerHTML = `<span class="node-type-tag">${escapeHtml(rt)}</span> : Inline #${lineNodeCounter}`;
@@ -156,10 +168,22 @@ export function buildLineNode() {
     const resolveTargetSpaces = async (rawListStr) => {
         let list = parseSpacePriorityList(rawListStr);
         if (spaceInPin?.dataset.connectedFromId) {
-            const wiredScope = readInputPinValue(spaceInPin, '').trim();
-            if (wiredScope) {
-                const rest = list.filter(s => s !== wiredScope);
-                list = [wiredScope, ...rest];
+            const wiredVal = String(readInputPinValue(spaceInPin, '') ?? '').trim();
+            if (wiredVal) {
+                const spaces = await fetchVarSpaces();
+                const ptrMatch = spaces.find(s => s.Address === wiredVal || s.Name === wiredVal);
+                if (ptrMatch) {
+                    const rest = list.filter(s => s !== ptrMatch.Name);
+                    list = [ptrMatch.Name, ...rest];
+                    scopeInput.value = list.join(', ');
+                    updateTitleAndScopeBadge();
+                    return { spaceMode: ptrMatch.Name, primaryName: ptrMatch.Name, addr: ptrMatch.Address, varPrioStr: list.join(', ') };
+                }
+                if (/^\d{4,}$/.test(wiredVal)) {
+                    return { spaceMode: 'Pointer', primaryName: 'Pointer', addr: wiredVal, varPrioStr: list.join(', ') };
+                }
+                const rest = list.filter(s => s !== wiredVal);
+                list = [wiredVal, ...rest];
                 scopeInput.value = list.join(', ');
                 updateTitleAndScopeBadge();
             }
@@ -167,6 +191,50 @@ export function buildLineNode() {
         const primary = await resolvePrimarySpaceAddress(list, { fetchVarSpaces, getCachedVarSpaces });
         return { ...primary, varPrioStr: list.join(', ') };
     };
+
+    const validateGpuInline = async () => {
+        if (!isGpu || !compileBtn) return { ok: true };
+        const t0 = performance.now();
+        compileBtn.disabled = true;
+        compileBtn.textContent = 'Checking...';
+        responseBox.style.color = '#fbbf24';
+        responseBox.textContent = 'Validating OpenCL C99...';
+        try {
+            const rtype = rtypeInput.value.trim() || 'void';
+            const url = `app://func?Call=gpu&CMD=compileInline&RType=${encodeURIComponent(rtype)}&Code=${encodeURIComponent(codeArea.value)}`;
+            const res = await fetch(url);
+            const parsed = JSON.parse((await res.text()).trim());
+            timingEl.textContent = `⏱ ${(performance.now() - t0).toFixed(2)} ms`;
+            if (parsed?.ok) {
+                responseBox.style.color = '#4ade80';
+                responseBox.textContent = parsed.message || 'OpenCL C99 Valid';
+                return { ok: true };
+            }
+            responseBox.style.color = '#f87171';
+            responseBox.textContent = parsed?.error || 'OpenCL C99 Error';
+            return { ok: false, error: parsed?.error };
+        } catch (err) {
+            responseBox.style.color = '#f87171';
+            responseBox.textContent = err.message;
+            return { ok: false, error: err.message };
+        } finally {
+            compileBtn.disabled = false;
+            compileBtn.textContent = 'Compile';
+        }
+    };
+    const gpuCompileGuard = createCompileState(
+        () => JSON.stringify({ rType: rtypeInput.value.trim() || 'void', code: codeArea.value }),
+        validateGpuInline,
+        (dirty) => {
+            compileBtn?.classList.toggle('is-dirty', dirty);
+        }
+    );
+    if (isGpu) {
+        rtypeInput.addEventListener('input', () => gpuCompileGuard.syncDirtyUi());
+        codeArea.addEventListener('input', () => gpuCompileGuard.syncDirtyUi());
+        gpuCompileGuard.syncDirtyUi();
+    }
+    compileBtn?.addEventListener('click', () => gpuCompileGuard.ensureCompiled({ force: true }));
 
     const executeLine = async (signal = null) => {
         const runEpoch = signal?.runEpoch ?? getRunEpoch();
@@ -178,19 +246,50 @@ export function buildLineNode() {
         const t0 = performance.now();
         runBtn.disabled = true;
         runBtn.textContent = 'Running...';
-        timingEl.textContent = `⏱ C#${cycleId} • Executing...`;
-        responseBox.style.color = '#fbbf24';
-        responseBox.textContent = `Running (${threadId})...`;
+        timingEl.textContent = `⏱ C#${cycleId} • Checking...`;
 
         try {
-            const { spaceMode, addr, varPrioStr } = await resolveTargetSpaces(scopeInput.value);
-            const rtype = rtypeInput.value.trim() || 'void';
-            const imp = importInput.value.trim();
-            const modPrio = prioInput?.value.trim() || '';
-            const scopeVal = Math.max(0, parseInt(callerScopeInp?.value || '1', 10) || 0);
-            const code = codeArea.value;
+            const depCheck = await ensureNodesCompiledForCall({
+                dimension: dim,
+                targetKind: 'codeNode',
+                excludeNodeId: nodeId
+            });
+            if (!depCheck.ok) {
+                timingEl.textContent = `⏱ Compile Error`;
+                responseBox.style.color = '#f87171';
+                responseBox.textContent = depCheck.error;
+                endWork(workToken);
+                reportNodeError(nodeId, depCheck.error, signal);
+                return false;
+            }
+            if (isGpu) {
+                const selfCompile = await gpuCompileGuard.ensureCompiled();
+                if (!selfCompile?.ok) {
+                    timingEl.textContent = `⏱ Kernel Error`;
+                    endWork(workToken);
+                    reportNodeError(nodeId, selfCompile?.error || 'OpenCL C99 validation failed.', signal);
+                    return false;
+                }
+            }
 
-            const url = `app://func?Call=lineExec&Space=${encodeURIComponent(spaceMode)}&LAdress=${encodeURIComponent(addr)}&ScopeId=${scopeVal}&VarPriority=${encodeURIComponent(varPrioStr)}&Priority=${encodeURIComponent(modPrio)}&RType=${encodeURIComponent(rtype)}&Import=${encodeURIComponent(imp)}&Code=${encodeURIComponent(code)}`;
+            timingEl.textContent = `⏱ C#${cycleId} • Executing...`;
+            responseBox.style.color = '#fbbf24';
+            responseBox.textContent = isGpu ? 'Uploading GPU vars & running kernel...' : `Running (${threadId})...`;
+
+            const rtype = rtypeInput.value.trim() || 'void';
+            const code = codeArea.value;
+            let url = '';
+            if (isGpu) {
+                const gsz = signal?.gpuGrid?.globalSize || 1;
+                const lsz = signal?.gpuGrid?.localSize || 0;
+                url = `app://func?Call=gpu&CMD=runInline&RType=${encodeURIComponent(rtype)}&Code=${encodeURIComponent(code)}&Global=${gsz}&Local=${lsz}`;
+            } else {
+                const { spaceMode, addr, varPrioStr } = await resolveTargetSpaces(scopeInput.value);
+                const imp = importInput.value.trim();
+                const modPrio = prioInput?.value.trim() || '';
+                const scopeVal = Math.max(0, parseInt(callerScopeInp?.value || '1', 10) || 0);
+                url = `app://func?Call=lineExec&Space=${encodeURIComponent(spaceMode)}&LAdress=${encodeURIComponent(addr)}&ScopeId=${scopeVal}&VarPriority=${encodeURIComponent(varPrioStr)}&Priority=${encodeURIComponent(modPrio)}&RType=${encodeURIComponent(rtype)}&Import=${encodeURIComponent(imp)}&Code=${encodeURIComponent(code)}`;
+            }
             const res = await fetch(url);
             const text = (await res.text()).trim();
             const elapsed = (performance.now() - t0).toFixed(2);
@@ -204,14 +303,19 @@ export function buildLineNode() {
                 returnBadge.textContent = returnSnapshot !== '' ? `Ret: ${returnSnapshot}` : 'Ret: void';
                 responseBox.style.color = '#4ade80';
                 responseBox.textContent = returnSnapshot !== '' ? returnSnapshot : 'Done';
+                if (isGpu) fetchVarSpaces();
 
                 endWork(workToken);
                 await emitSignal(nodeId, 'exec_out', {
                     runEpoch,
                     cycleId,
                     threadId,
+                    canvas: nodeEl._flowCanvas || signal?.canvas,
                     active: true,
-                    value: returnSnapshot
+                    value: returnSnapshot,
+                    gpuGrid: signal?.gpuGrid,
+                    returnCollector: signal?.returnCollector,
+                    isRemoteDimension: signal?.isRemoteDimension
                 });
                 return true;
             }
@@ -242,7 +346,8 @@ export function buildLineNode() {
     registerNode(nodeId, nodeEl, {
         getData: () => ({
             nodeType: 'lineInstruction',
-            scope: scopeInput.value.trim() || 'Global',
+            dimension: dim,
+            scope: scopeInput.value.trim() || defaultScope,
             scopeId: Math.max(0, parseInt(callerScopeInp?.value || '1', 10) || 0),
             rType: rtypeInput.value.trim() || 'void',
             imports: importInput.value.trim(),

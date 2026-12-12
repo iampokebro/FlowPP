@@ -173,10 +173,15 @@ inline std::vector<std::any> ExtractPara(std::string& query) {
 
     if (rawType.empty()) return params;
 
-    std::vector<std::string> valTokens = rawPara.empty() ? std::vector<std::string>{} : splitComma(rawPara);
     std::vector<std::string> typeTokens = splitComma(rawType);
-    if (valTokens.empty() && typeTokens.size() == 1) {
-        valTokens.push_back("");
+    std::vector<std::string> valTokens;
+    if (typeTokens.size() == 1 && (typeTokens[0] == "string" || typeTokens[0] == "std::string")) {
+        valTokens.push_back(rawPara);
+    } else {
+        valTokens = rawPara.empty() ? std::vector<std::string>{} : splitComma(rawPara);
+        if (valTokens.empty() && typeTokens.size() == 1) {
+            valTokens.push_back("");
+        }
     }
 
     if (valTokens.size() != typeTokens.size()) {

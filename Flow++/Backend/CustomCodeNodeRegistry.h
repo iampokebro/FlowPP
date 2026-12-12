@@ -173,6 +173,20 @@ public:
 		std::lock_guard<std::mutex> lock(mtx);
 		removeCodeNodeLocked(codeNodeName, HMF);
 	}
+
+	void clearAll(HandlerMasterFunction& HMF) {
+		std::lock_guard<std::mutex> lock(mtx);
+		std::vector<std::string> names;
+		names.reserve(modulesByNode.size());
+		for (const auto& [k, _] : modulesByNode) names.push_back(k);
+		for (const auto& name : names) {
+			removeCodeNodeLocked(name, HMF);
+		}
+		modulesByNode.clear();
+		callSlots.clear();
+		HMF.Handler.erase("Custom");
+		++registryVersion;
+	}
 };
 
 inline CustomCodeNodeManager& getCustomCodeNodeManager() {

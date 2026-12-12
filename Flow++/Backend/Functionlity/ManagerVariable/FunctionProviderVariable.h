@@ -55,8 +55,12 @@ inline uint8_t getTypeCode(std::string& Name) {
     else if (Name == "float") return static_cast<uint8_t>(VarIds::Float);
     else if (Name == "double") return static_cast<uint8_t>(VarIds::Double);
     else if (Name == "char") return static_cast<uint8_t>(VarIds::Char);
-    else if (Name == "string") return static_cast<uint8_t>(VarIds::String);
+    else if (Name == "string" || Name == "std::string") return static_cast<uint8_t>(VarIds::String);
     else if (Name == "bool") return static_cast<uint8_t>(VarIds::Bool);
+    else if (Name == "array" || Name == "Array") return static_cast<uint8_t>(VarIds::Array);
+    else if (Name == "vector" || Name == "Vector") return static_cast<uint8_t>(VarIds::Vector);
+    else if (Name == "matrix" || Name == "Matrix") return static_cast<uint8_t>(VarIds::Matrix);
+    else if (Name == "struct" || Name == "Struct") return static_cast<uint8_t>(VarIds::Struct);
 
     return static_cast<uint8_t>(VarIds::Int);
 }
@@ -77,6 +81,14 @@ inline std::string getTypeName(uint8_t& code) {
         return "String";
     case static_cast<uint8_t>(VarIds::Bool):
         return "Bool";
+    case static_cast<uint8_t>(VarIds::Array):
+        return "Array";
+    case static_cast<uint8_t>(VarIds::Vector):
+        return "Vector";
+    case static_cast<uint8_t>(VarIds::Matrix):
+        return "Matrix";
+    case static_cast<uint8_t>(VarIds::Struct):
+        return "Struct";
     default:
         return "Int";
     }

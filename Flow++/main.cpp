@@ -67,6 +67,8 @@ void flowHandleWindowCommand(const std::string& cmd, std::string& responseOut) {
 		if (cmd == "Drag") PostMessage(g_mainWindow, WM_APP_WIN_DRAG, 0, 0);
 		else if (cmd == "Min") PostMessage(g_mainWindow, WM_APP_WIN_MIN, 0, 0);
 		else if (cmd == "Max") PostMessage(g_mainWindow, WM_APP_WIN_MAX, 0, 0);
+		else if (cmd == "MaxForce") PostMessage(g_mainWindow, WM_APP_WIN_MAX_FORCE, 0, 0);
+		else if (cmd == "Launcher") PostMessage(g_mainWindow, WM_APP_WIN_LAUNCHER, 0, 0);
 		else if (cmd == "Close") PostMessage(g_mainWindow, WM_APP_WIN_CLOSE, 0, 0);
 	}
 	responseOut = (g_mainWindow && IsZoomed(g_mainWindow)) ? "1" : "0";
@@ -126,9 +128,10 @@ std::string flowHandleBrowseDialog(const std::string& mode, const std::string& i
 		if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&dlg))) && dlg) {
 			DWORD opts = 0;
 			dlg->GetOptions(&opts);
-			if (mode == "dir" || mode == "openproj") {
+			if (mode == "dir" || mode == "openproj" || mode == "master") {
 				dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR);
-				if (mode == "openproj") dlg->SetTitle(L"Open Flow++ Project Folder");
+				if (mode == "openproj") dlg->SetTitle(L"Open Flow++ Workshop Folder");
+				else if (mode == "master") dlg->SetTitle(L"Select Master Workspace Folder");
 			} else {
 				dlg->SetOptions(opts | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR);
 				const COMDLG_FILTERSPEC filters[] = {
@@ -179,11 +182,30 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 	const char* WndClass = "$CEF_WND$";
 	RegWndClass(WndClass, hInstance);
 
+	bool startLauncherWindow = false;
+#if defined(NDEBUG)
+	startLauncherWindow = true;
+#else
+	startLauncherWindow = (flow_ws::loadWorkspaceAppMeta().mode == "release");
+#endif
+
+	int initW = startLauncherWindow ? 840 : WND_SIZE_W;
+	int initH = startLauncherWindow ? 520 : WND_SIZE_H;
+	int initX = 160;
+	int initY = 120;
+	if (startLauncherWindow) {
+		RECT wa{};
+		if (SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0)) {
+			initX = wa.left + ((wa.right - wa.left) - initW) / 2;
+			initY = wa.top + ((wa.bottom - wa.top) - initH) / 2;
+		}
+	}
+
 	HWND window = CreateWindowEx(
 		0, WndClass,
 		"FLOW++",
 		WS_OVERLAPPEDWINDOW,
-		160, 120, WND_SIZE_W, WND_SIZE_H,
+		initX, initY, initW, initH,
 		NULL, NULL,
 		hInstance,
 		NULL
@@ -198,7 +220,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 	g_mainWindow = window;
 	SetWindowPos(window, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
 
-	ShowWindow(window, nCmdShow);
+	ShowWindow(window, startLauncherWindow ? SW_SHOWNORMAL : SW_MAXIMIZE);
 	UpdateWindow(window);
 
 	setUpBrowser(window, "app://local/appData/Frontend/index.html");
@@ -270,6 +292,27 @@ LRESULT CALLBACK WndProcess(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 		ReSizeWnd(hWnd);
 		return 0;
 	}
+	case WM_APP_WIN_MAX_FORCE: {
+		if (!IsZoomed(hWnd)) {
+			ShowWindow(hWnd, SW_MAXIMIZE);
+		}
+		ReSizeWnd(hWnd);
+		return 0;
+	}
+	case WM_APP_WIN_LAUNCHER: {
+		if (IsZoomed(hWnd)) {
+			ShowWindow(hWnd, SW_RESTORE);
+		}
+		RECT wa{};
+		int w = 840, h = 520, x = 160, y = 120;
+		if (SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0)) {
+			x = wa.left + ((wa.right - wa.left) - w) / 2;
+			y = wa.top + ((wa.bottom - wa.top) - h) / 2;
+		}
+		SetWindowPos(hWnd, NULL, x, y, w, h, SWP_NOZORDER | SWP_FRAMECHANGED);
+		ReSizeWnd(hWnd);
+		return 0;
+	}
 	case WM_APP_WIN_CLOSE: {
 		PostMessage(hWnd, WM_CLOSE, 0, 0);
 		return 0;
@@ -314,6 +357,11 @@ public:
 		g_cefWindow = window;
 		window->AddChildView(m_browserView);
 		window->Show();
+#if !defined(NDEBUG)
+		if (flow_ws::loadWorkspaceAppMeta().mode != "release") {
+			window->Maximize();
+		}
+#endif
 		m_browserView->RequestFocus();
 	}
 
@@ -328,7 +376,14 @@ public:
 	}
 
 	CefRect GetInitialBounds(CefRefPtr<CefWindow> window) override {
+#if defined(NDEBUG)
+		return CefRect(220, 140, 840, 520);
+#else
+		if (flow_ws::loadWorkspaceAppMeta().mode == "release") {
+			return CefRect(220, 140, 840, 520);
+		}
 		return CefRect(160, 120, static_cast<int>(WND_SIZE_W), static_cast<int>(WND_SIZE_H));
+#endif
 	}
 
 private:
@@ -346,6 +401,10 @@ void flowHandleWindowCommand(const std::string& cmd, std::string& responseOut) {
 		} else if (c == "Max") {
 			if (g_cefWindow->IsMaximized()) g_cefWindow->Restore();
 			else g_cefWindow->Maximize();
+		} else if (c == "MaxForce") {
+			if (!g_cefWindow->IsMaximized()) g_cefWindow->Maximize();
+		} else if (c == "Launcher") {
+			if (g_cefWindow->IsMaximized()) g_cefWindow->Restore();
 		} else if (c == "Close") {
 			g_cefWindow->Close();
 		}

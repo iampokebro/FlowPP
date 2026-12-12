@@ -110,9 +110,12 @@ export function buildThreadNode({ threadCount: initialThreads = null } = {}) {
                     emitSignal(nodeId, `thread_${i}`, {
                         runEpoch: signal.runEpoch,
                         cycleId,
+                        canvas: nodeEl._flowCanvas || signal.canvas,
                         threadId: nextThreadId(signal.threadId, i),
                         laneIndex: i,
-                        active: true
+                        active: true,
+                        returnCollector: signal.returnCollector,
+                        isRemoteDimension: signal.isRemoteDimension
                     })
                 );
             }

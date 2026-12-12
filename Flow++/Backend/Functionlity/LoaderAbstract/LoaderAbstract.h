@@ -35,6 +35,7 @@ public:
     std::unordered_set<std::string> SeenSignatures;
     std::string CurrentHeaderLabel;
     std::string CurrentHeaderKey;
+    std::string CurrentWorkspace = "coding";
     bool CurrentParseIsGlobal = false;
 
     static std::string toLowerCopy(std::string s) {
@@ -324,6 +325,7 @@ public:
             ParsedHeaderKeys.clear();
             SeenSignatures.clear();
         }
+        appendOpenClGpuBuiltinsIfMissing();
 
         ActiveHeaderKeys.clear();
         std::vector<LibHeaderSpec> pendingSpecs;
@@ -437,6 +439,7 @@ public:
                 "\",\"Access\":\"" + jsonEscapeAst(FD.Access) +
                 "\",\"Header\":\"" + jsonEscapeAst(FD.Header) +
                 "\",\"HeaderKey\":\"" + jsonEscapeAst(FD.HeaderKey) +
+                "\",\"Workspace\":\"" + jsonEscapeAst(FD.Workspace.empty() ? "coding" : FD.Workspace) +
                 "\",\"Loaded\":" + std::string(FD.Loaded ? "true" : "false") +
                 ",\"Parameter\":[";
             for (size_t j = 0; j < FD.Parameter.size(); ++j) {
@@ -449,6 +452,162 @@ public:
         }
         json += "]";
         return json;
+    }
+
+    void loadOpenClLibraryFile() {
+        for (const auto& fd : ParsedFunctions) {
+            if (toLowerCopy(fd.Header) == "gpu_lib.h") return;
+        }
+        std::vector<std::filesystem::path> candidates = {
+            flow_paths::getAppDataDir() / "Externals" / "Global Base" / "gpu_lib.h",
+            flow_paths::getExecutableDir() / "appData" / "Externals" / "Global Base" / "gpu_lib.h"
+        };
+        std::filesystem::path gpuLibPath;
+        std::error_code ec;
+        for (const auto& c : candidates) {
+            if (std::filesystem::exists(c, ec) && std::filesystem::is_regular_file(c, ec)) {
+                gpuLibPath = std::filesystem::weakly_canonical(c, ec);
+                if (ec) gpuLibPath = c;
+                break;
+            }
+        }
+        if (gpuLibPath.empty()) return;
+
+        std::filesystem::path tmpDir = flow_paths::getWritableDataDir() / "GpuTemp";
+        std::filesystem::create_directories(tmpDir, ec);
+        std::filesystem::path wrapPath = tmpDir / "gpu_lib_ast_wrap.c";
+        {
+            std::string inc = gpuLibPath.generic_string();
+            std::ofstream ofs(wrapPath, std::ios::trunc);
+            if (!ofs) return;
+            ofs << "#define FLOW_AST_SCAN 1\n"
+                << "#define __kernel\n#define kernel\n#define __global\n#define global\n"
+                << "#define __local\n#define local\n#define __constant\n#define constant\n"
+                << "#define __private\n#define private\n"
+                << "typedef unsigned char uchar;\ntypedef unsigned int uint;\ntypedef unsigned long ulong;\n"
+                << "typedef unsigned long long flow_size_t;\n"
+                << "flow_size_t get_global_id(uint);\n"
+                << "float fmin(float, float); float fmax(float, float); float exp(float); float sqrt(float);\n"
+                << "#include \"" << inc << "\"\n";
+        }
+
+        struct GpuLibVisit {
+            std::vector<FunctionData>* out;
+            std::unordered_set<std::string> seen;
+        } vctx{ &ParsedFunctions, {} };
+
+        CXIndex idx = clang_createIndex(0, 0);
+        const char* args[] = { "-x", "c", "-std=c99" };
+        CXTranslationUnit tu = clang_parseTranslationUnit(
+            idx, wrapPath.string().c_str(), args, 3, nullptr, 0, CXTranslationUnit_SkipFunctionBodies
+        );
+        if (tu) {
+            clang_visitChildren(clang_getTranslationUnitCursor(tu), [](CXCursor cursor, CXCursor, CXClientData cd) {
+                if (clang_getCursorKind(cursor) != CXCursor_FunctionDecl) return CXChildVisit_Continue;
+                CXFile f = nullptr;
+                clang_getSpellingLocation(clang_getCursorLocation(cursor), &f, nullptr, nullptr, nullptr);
+                if (!f) return CXChildVisit_Continue;
+                CXString fs = clang_getFileName(f);
+                const char* fraw = clang_getCString(fs);
+                std::string fstr = fraw ? toLowerCopy(fraw) : "";
+                clang_disposeString(fs);
+                if (fstr.size() < 9 || fstr.compare(fstr.size() - 9, 9, "gpu_lib.h") != 0) {
+                    return CXChildVisit_Continue;
+                }
+
+                auto* ctx = static_cast<GpuLibVisit*>(cd);
+                CXString cname = clang_getCursorSpelling(cursor);
+                const char* rawName = clang_getCString(cname);
+                std::string fnName = rawName ? rawName : "";
+                clang_disposeString(cname);
+                if (fnName.empty() || fnName[0] == '_' || !ctx->seen.insert(fnName).second) return CXChildVisit_Continue;
+
+                FunctionData fd{};
+                fd.Name = fnName;
+                CXType fnType = clang_getCursorType(cursor);
+                CXType resType = clang_getResultType(fnType);
+                CXString resStr = clang_getTypeSpelling(resType);
+                fd.Type = clang_getCString(resStr) ? clang_getCString(resStr) : "void";
+                clang_disposeString(resStr);
+
+                CXString rawComment = clang_Cursor_getRawCommentText(cursor);
+                const char* cmt = clang_getCString(rawComment);
+                if (cmt && cmt[0]) {
+                    fd.Description = cmt;
+                } else {
+                    fd.Description = "OpenCL C99 gpu_lib.h function (" + fd.Type + " " + fnName + ").";
+                }
+                clang_disposeString(rawComment);
+
+                fd.Access = "public";
+                fd.Header = "gpu_lib.h";
+                fd.HeaderKey = "gpu:gpu_lib.h";
+                fd.Workspace = "gpu";
+                fd.Loaded = true;
+
+                int argc = clang_Cursor_getNumArguments(cursor);
+                if (argc < 0) argc = 0;
+                fd.Parameter.resize(argc);
+                for (int i = 0; i < argc; ++i) {
+                    CXCursor ac = clang_Cursor_getArgument(cursor, i);
+                    CXString an = clang_getCursorDisplayName(ac);
+                    const char* araw = clang_getCString(an);
+                    fd.Parameter[i][1] = (araw && araw[0]) ? araw : ("arg" + std::to_string(i));
+                    clang_disposeString(an);
+                    CXType at = clang_getCursorType(ac);
+                    fd.Parameter[i][2] = clang_isConstQualifiedType(at) ? "true" : "false";
+                    CXString ats = clang_getTypeSpelling(at);
+                    fd.Parameter[i][0] = clang_getCString(ats) ? clang_getCString(ats) : "float";
+                    clang_disposeString(ats);
+                }
+
+                ctx->out->push_back(std::move(fd));
+                return CXChildVisit_Continue;
+            }, &vctx);
+            clang_disposeTranslationUnit(tu);
+        }
+        clang_disposeIndex(idx);
+    }
+
+    void appendOpenClGpuBuiltinsIfMissing() {
+        loadOpenClLibraryFile();
+        for (const auto& fd : ParsedFunctions) {
+            if (fd.Header == "opencl_c99") return;
+        }
+        auto addGpu = [&](const char* name, const char* rtype, const char* desc, std::vector<std::array<std::string, 3>> params) {
+            FunctionData fd{};
+            fd.Name = name;
+            fd.Type = rtype;
+            fd.Access = "public";
+            fd.Header = "opencl_c99";
+            fd.HeaderKey = "gpu:opencl_c99";
+            fd.Workspace = "gpu";
+            fd.Loaded = true;
+            fd.Description = desc;
+            fd.Parameter = std::move(params);
+            ParsedFunctions.push_back(std::move(fd));
+        };
+        addGpu("get_global_id",   "int",    "Returns unique global work-item ID along dimension (0..2).", {{"int","dim","false"}});
+        addGpu("get_local_id",    "int",    "Returns local work-item ID inside the workgroup.", {{"int","dim","false"}});
+        addGpu("get_group_id",    "int",    "Returns workgroup index along dimension.", {{"int","dim","false"}});
+        addGpu("get_global_size", "int",    "Returns total number of global work-items.", {{"int","dim","false"}});
+        addGpu("get_local_size",  "int",    "Returns workgroup size along dimension.", {{"int","dim","false"}});
+        addGpu("sin",             "double", "OpenCL C99 sine function.", {{"double","x","false"}});
+        addGpu("cos",             "double", "OpenCL C99 cosine function.", {{"double","x","false"}});
+        addGpu("tan",             "double", "OpenCL C99 tangent function.", {{"double","x","false"}});
+        addGpu("sqrt",            "double", "OpenCL C99 square root.", {{"double","x","false"}});
+        addGpu("rsqrt",           "double", "OpenCL C99 fast inverse square root (1/sqrt(x)).", {{"double","x","false"}});
+        addGpu("pow",             "double", "OpenCL C99 power (x^y).", {{"double","x","false"},{"double","y","false"}});
+        addGpu("exp",             "double", "OpenCL C99 base-e exponential.", {{"double","x","false"}});
+        addGpu("log",             "double", "OpenCL C99 natural logarithm.", {{"double","x","false"}});
+        addGpu("fabs",            "double", "OpenCL C99 floating-point absolute value.", {{"double","x","false"}});
+        addGpu("fmin",            "double", "OpenCL C99 minimum of x and y.", {{"double","x","false"},{"double","y","false"}});
+        addGpu("fmax",            "double", "OpenCL C99 maximum of x and y.", {{"double","x","false"},{"double","y","false"}});
+        addGpu("fma",             "double", "OpenCL C99 fused multiply-add (a*b + c).", {{"double","a","false"},{"double","b","false"},{"double","c","false"}});
+        addGpu("clamp",           "double", "OpenCL C99 clamp x to [minval, maxval].", {{"double","x","false"},{"double","minval","false"},{"double","maxval","false"}});
+        addGpu("mix",             "double", "OpenCL C99 linear blend x + (y - x) * a.", {{"double","x","false"},{"double","y","false"},{"double","a","false"}});
+        addGpu("floor",           "double", "OpenCL C99 floor.", {{"double","x","false"}});
+        addGpu("ceil",            "double", "OpenCL C99 ceiling.", {{"double","x","false"}});
     }
 
     bool markFunctionLoaded(const std::string& fnName, const std::string& astSaveFile, bool isLoaded = true) {
@@ -468,7 +627,8 @@ public:
     void markHeaderLoadedState(const std::string& headerKey, const std::string& astSaveFile, bool isLoaded) {
         bool changed = false;
         for (auto& fd : ParsedFunctions) {
-            if (toLowerCopy(fd.Header) == "g1.hpp") continue;
+            std::string lh = toLowerCopy(fd.Header);
+            if (lh == "g1.hpp" || lh == "gpu_lib.h" || lh == "opencl_c99") continue;
             if ((headerKey.empty() || fd.HeaderKey == headerKey) && fd.Loaded != isLoaded) {
                 fd.Loaded = isLoaded;
                 changed = true;
@@ -544,6 +704,7 @@ private:
 
         FD.Header = CurrentHeaderLabel;
         FD.HeaderKey = CurrentHeaderKey;
+        FD.Workspace = CurrentWorkspace.empty() ? "coding" : CurrentWorkspace;
         FD.Loaded = (toLowerCopy(CurrentHeaderLabel) == "g1.hpp");
         ParsedFunctions.push_back(std::move(FD));
     }

@@ -137,7 +137,7 @@ export function filterAstByLoadedLibs(astList, loadedList = currentConfig.loaded
         if (!fn) return false;
         const hdr = String(fn.Header || '').trim().toLowerCase();
         const hdrKey = String(fn.HeaderKey || '').trim().replace(/\\/g, '/').toLowerCase();
-        if (!hdr || hdr === 'g1.hpp') return true;
+        if (!hdr || hdr === 'g1.hpp' || String(fn.Workspace || '').trim().toLowerCase() === 'gpu') return true;
         if (hdrKey && activeKeys.has(hdrKey)) return true;
         if (hdr && activeNames.has(hdr)) return true;
         return false;

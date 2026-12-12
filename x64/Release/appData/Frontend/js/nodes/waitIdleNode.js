@@ -93,7 +93,10 @@ export function buildWaitIdleNode() {
                 cycleId: signal.cycleId,
                 threadId: signal.threadId,
                 runEpoch: signal.runEpoch,
-                active: true
+                canvas: nodeEl._flowCanvas || signal.canvas,
+                active: true,
+                returnCollector: signal.returnCollector,
+                isRemoteDimension: signal.isRemoteDimension
             });
         }
     });

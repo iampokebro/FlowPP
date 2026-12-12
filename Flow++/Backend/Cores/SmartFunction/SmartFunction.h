@@ -243,6 +243,7 @@ public:
     uint8_t id = 0;
     uint16_t scopeId = 1;
     std::string Priority = "";
+    std::string ExportSymbol = "";
     std::string CompileError = "";
     std::string FuncName = "";
     std::string FuncGroup = "";
@@ -314,11 +315,20 @@ public:
             target->Handler[ID.name] = V;
         }
 
-        if (!retType.empty() && retType != "void" && target->Handler.find("Return") == target->Handler.end()) {
+        if (!retType.empty() && retType != "void") {
             std::string rt = retType;
-            Var V{};
-            V.type = getTypeCode(rt);
-            target->Handler["Return"] = V;
+            uint8_t targetType = getTypeCode(rt);
+            auto existingIt = target->Handler.find("Return");
+            if (existingIt == target->Handler.end() || existingIt->second.type != targetType) {
+                target->delVar("Return");
+                Var V{};
+                V.type = targetType;
+                if (targetType == static_cast<uint8_t>(VarIds::String)) {
+                    target->createVar("Return", "", false);
+                } else {
+                    target->Handler["Return"] = V;
+                }
+            }
         }
     }
 
@@ -387,6 +397,15 @@ public:
                 if (!prevIsIdent) {
                     size_t j = i + 1;
                     while (j < n && isIdentChar(Code[j])) ++j;
+                    // Chain struct member segments `.member` as long as `.member` is not a method call `(`
+                    while (j + 1 < n && Code[j] == '.' && isIdentStart(Code[j + 1])) {
+                        size_t k = j + 1;
+                        while (k < n && isIdentChar(Code[k])) ++k;
+                        size_t la = k;
+                        while (la < n && (Code[la] == ' ' || Code[la] == '\t')) ++la;
+                        if (la < n && Code[la] == '(') break;
+                        j = k;
+                    }
                     std::string varName = Code.substr(i + 1, j - (i + 1));
                     out += "Local->var(\"" + varName + "\")";
                     i = j;
@@ -411,6 +430,16 @@ public:
             }
         }
 
+        if (ExportSymbol.empty()) {
+            std::string safe = "__flow_sf_";
+            for (unsigned char ch : FuncName) {
+                if (std::isalnum(ch) || ch == '_') safe.push_back(static_cast<char>(ch));
+                else safe.push_back('_');
+            }
+            if (safe == "__flow_sf_") safe += "fn";
+            ExportSymbol = safe;
+        }
+
         const std::string wrappedBody = wrapFlowBodyWithReturn(Code, retType);
 
         Code = header +
@@ -419,7 +448,7 @@ public:
             "#else\n"
             "#define FLOW_FN_EXPORT __attribute__((visibility(\"default\")))\n"
             "#endif\n"
-            "extern \"C\" FLOW_FN_EXPORT void " + FuncName +
+            "extern \"C\" FLOW_FN_EXPORT void " + ExportSymbol +
             "(ManagerVariable* Local = nullptr, ManagerVariable* Global = nullptr) {\n" +
             "if (Local != nullptr) {\n" +
             wrappedBody +

@@ -27,6 +27,14 @@ inline std::filesystem::path getDebugCacheDir() {
 	return flow_paths::getAppDataDir() / "Cache" / "Workspace";
 }
 
+inline std::filesystem::path getDefaultSpaceDir() {
+	std::error_code ec;
+	std::filesystem::path dir = flow_paths::getWritableDataDir() / "Space";
+	std::filesystem::create_directories(dir / "coding", ec);
+	std::filesystem::create_directories(dir / "gpu", ec);
+	return dir;
+}
+
 inline std::filesystem::path getWorkspaceMetaPath() {
 	return flow_paths::getAppDataDir() / "flowpp_workspace_meta.json";
 }
@@ -118,7 +126,60 @@ struct WorkspaceAppMeta {
 	bool autoLoadCache = false;
 	std::string projectsRoot = defaultSystemRoot();
 	std::string lastProjectDir = "";
+	std::string masterDir = "";
+	std::vector<std::string> recentProjects;
 };
+
+inline void recordRecentProject(WorkspaceAppMeta& meta, const std::string& rawDir) {
+	namespace fs = std::filesystem;
+	std::string clean = trim(rawDir);
+	if (clean.empty()) return;
+	std::string norm = fs::path(clean).lexically_normal().generic_string();
+	while (norm.size() > 3 && norm.back() == '/') norm.pop_back();
+	std::vector<std::string> next;
+	next.push_back(norm);
+	for (const auto& item : meta.recentProjects) {
+		std::string cur = item;
+		while (cur.size() > 3 && cur.back() == '/') cur.pop_back();
+		if (cur != norm && !cur.empty()) {
+			next.push_back(cur);
+			if (next.size() >= 10) break;
+		}
+	}
+	meta.recentProjects = std::move(next);
+}
+
+inline std::string normalizeComparablePath(const std::string& rawDir) {
+	namespace fs = std::filesystem;
+	std::string clean = trim(rawDir);
+	if (clean.empty()) return "";
+	std::string norm = fs::path(clean).lexically_normal().generic_string();
+	while (norm.size() > 3 && norm.back() == '/') norm.pop_back();
+	return norm;
+}
+
+inline void removeRecentProject(WorkspaceAppMeta& meta, const std::string& rawDir) {
+	std::string target = normalizeComparablePath(rawDir);
+	if (target.empty()) return;
+	auto sameTarget = [&](const std::string& candidate) {
+		std::string norm = normalizeComparablePath(candidate);
+		if (norm.size() != target.size()) return false;
+		for (size_t i = 0; i < norm.size(); ++i) {
+			if (std::tolower(static_cast<unsigned char>(norm[i])) != std::tolower(static_cast<unsigned char>(target[i]))) return false;
+		}
+		return true;
+	};
+	std::vector<std::string> filtered;
+	for (const auto& item : meta.recentProjects) {
+		if (!item.empty() && !sameTarget(item)) filtered.push_back(item);
+	}
+	meta.recentProjects = std::move(filtered);
+	if (sameTarget(meta.lastProjectDir)) meta.lastProjectDir.clear();
+	std::string masterNorm = normalizeComparablePath(meta.masterDir);
+	if (sameTarget(meta.masterDir) || masterNorm.rfind(target + "/", 0) == 0) {
+		meta.masterDir = getDefaultSpaceDir().generic_string();
+	}
+}
 
 inline WorkspaceAppMeta loadWorkspaceAppMeta() {
 	WorkspaceAppMeta meta;
@@ -131,6 +192,35 @@ inline WorkspaceAppMeta loadWorkspaceAppMeta() {
 	std::string r = extractJsonStringField(raw, "projectsRoot", "");
 	if (!r.empty()) meta.projectsRoot = r;
 	meta.lastProjectDir = extractJsonStringField(raw, "lastProjectDir", "");
+	meta.masterDir = extractJsonStringField(raw, "masterDir", "");
+
+	size_t rpPos = raw.find("\"recentProjects\"");
+	if (rpPos != std::string::npos) {
+		size_t arrStart = raw.find('[', rpPos);
+		size_t arrEnd = (arrStart != std::string::npos) ? raw.find(']', arrStart) : std::string::npos;
+		if (arrStart != std::string::npos && arrEnd != std::string::npos) {
+			size_t cur = arrStart + 1;
+			while (cur < arrEnd) {
+				size_t q1 = raw.find('"', cur);
+				if (q1 == std::string::npos || q1 >= arrEnd) break;
+				size_t i = q1 + 1;
+				std::string item;
+				while (i < arrEnd) {
+					char c = raw[i++];
+					if (c == '\\' && i < arrEnd) {
+						char n = raw[i++];
+						item.push_back(n == 'n' ? '\n' : (n == 'r' ? '\r' : (n == 't' ? '\t' : n)));
+					} else if (c == '"') {
+						break;
+					} else {
+						item.push_back(c);
+					}
+				}
+				if (!item.empty()) meta.recentProjects.push_back(item);
+				cur = i;
+			}
+		}
+	}
 	return meta;
 }
 
@@ -139,9 +229,62 @@ inline void saveWorkspaceAppMeta(const WorkspaceAppMeta& meta, std::string(*esca
 	json += "  \"mode\": \"" + escapeFn(meta.mode) + "\",\n";
 	json += "  \"autoLoadCache\": " + std::string(meta.autoLoadCache ? "true" : "false") + ",\n";
 	json += "  \"projectsRoot\": \"" + escapeFn(meta.projectsRoot) + "\",\n";
-	json += "  \"lastProjectDir\": \"" + escapeFn(meta.lastProjectDir) + "\"\n";
+	json += "  \"lastProjectDir\": \"" + escapeFn(meta.lastProjectDir) + "\",\n";
+	json += "  \"masterDir\": \"" + escapeFn(meta.masterDir) + "\",\n";
+	json += "  \"recentProjects\": [";
+	for (size_t i = 0; i < meta.recentProjects.size(); ++i) {
+		if (i > 0) json += ", ";
+		json += "\"" + escapeFn(meta.recentProjects[i]) + "\"";
+	}
+	json += "]\n";
 	json += "}\n";
 	writeTextFile(getWorkspaceMetaPath(), json);
+}
+
+inline std::string sanitizeFolderName(const std::string& raw) {
+	std::string out;
+	std::string s = trim(raw);
+	for (unsigned char c : s) {
+		if (c < 32 || c == '/' || c == '\\' || c == ':' || c == '*' ||
+			c == '?' || c == '"' || c == '<' || c == '>') {
+			continue;
+		}
+		out.push_back(static_cast<char>(c));
+	}
+	while (!out.empty() && (out.back() == '.' || out.back() == ' ')) out.pop_back();
+	while (!out.empty() && (out.front() == '.' || out.front() == ' ')) out.erase(out.begin());
+	return out;
+}
+
+inline bool isAllowedFlowFileName(const std::string& name) {
+	return name == "definitions.flow" || name == "graph.flow" ||
+		name == "layout.flow" || name == "flowpp_projects.json" ||
+		name == "flowpp_project.json";
+}
+
+inline std::string readWorkshopDimensionFromFlow(const std::filesystem::path& wsDir) {
+	namespace fs = std::filesystem;
+	bool ok = false;
+	std::string raw = readTextFile(wsDir / "definitions.flow", &ok);
+	if (ok && !raw.empty()) {
+		std::istringstream iss(raw);
+		std::string line;
+		while (std::getline(iss, line)) {
+			std::string t = trim(line);
+			if (t.rfind("@flow-meta", 0) == 0) {
+				if (t.find("dimension=gpu") != std::string::npos) return "gpu";
+				if (t.find("dimension=coding") != std::string::npos) return "coding";
+				break;
+			}
+			if (!t.empty() && t.front() != '#') break;
+		}
+	}
+	if (wsDir.has_parent_path()) {
+		std::string parentName = wsDir.parent_path().filename().string();
+		for (auto& ch : parentName) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+		if (parentName == "gpu") return "gpu";
+	}
+	return "coding";
 }
 
 inline std::filesystem::path normalizeProjectDirPath(const std::string& rawPath) {
@@ -282,6 +425,183 @@ inline std::string updateFolderRootCatalogJson(
 
 	writeTextFile(catalogPath, out);
 	return catalogPath.generic_string();
+}
+
+inline bool isIgnoredExplorerDir(const std::string& name) {
+	if (name.empty() || name.front() == '.') return true;
+	return name == "cef_cache" || name == "node_modules" || name == "Special" || name == "x64" || name == "LLVM_DIR" || name == "CEF_ROOT";
+}
+
+inline bool hasFlowWorkshopFiles(const std::filesystem::path& dir) {
+	namespace fs = std::filesystem;
+	std::error_code ec;
+	return fs::exists(dir / "definitions.flow", ec) ||
+		fs::exists(dir / "graph.flow", ec) ||
+		fs::exists(dir / "layout.flow", ec);
+}
+
+inline void countGraphStats(const std::filesystem::path& graphPath, size_t& nodeCount, size_t& wireCount) {
+	nodeCount = 0;
+	wireCount = 0;
+	bool ok = false;
+	std::string raw = readTextFile(graphPath, &ok);
+	if (!ok || raw.empty()) return;
+	std::istringstream iss(raw);
+	std::string line;
+	bool inWires = false;
+	while (std::getline(iss, line)) {
+		std::string t = trim(line);
+		if (t.empty() || t.front() == '#') continue;
+		if (t == "@wires") { inWires = true; continue; }
+		if (t == "@end") { inWires = false; continue; }
+		if (inWires) {
+			if (t.find("->") != std::string::npos) ++wireCount;
+		} else if (t.rfind("@node ", 0) == 0) {
+			++nodeCount;
+		}
+	}
+}
+
+inline std::string serializeWorkshopEntryJson(
+	const std::filesystem::path& wsDir,
+	const std::string& displayName,
+	const std::string& subfolderName,
+	std::string(*escapeFn)(const std::string&)
+) {
+	namespace fs = std::filesystem;
+	std::error_code ec;
+	const char* fileNames[3] = { "definitions.flow", "graph.flow", "layout.flow" };
+	size_t nCount = 0, wCount = 0;
+	countGraphStats(wsDir / "graph.flow", nCount, wCount);
+	const std::string wsDim = readWorkshopDimensionFromFlow(wsDir);
+
+	std::string json = "{\"name\":\"" + escapeFn(displayName) +
+		"\",\"subfolder\":\"" + escapeFn(subfolderName) +
+		"\",\"dimension\":\"" + escapeFn(wsDim) +
+		"\",\"dir\":\"" + escapeFn(wsDir.generic_string()) +
+		"\",\"exists\":" + std::string(hasFlowWorkshopFiles(wsDir) ? "true" : "false") +
+		",\"nodeCount\":" + std::to_string(nCount) +
+		",\"wireCount\":" + std::to_string(wCount) +
+		",\"files\":[";
+	for (int i = 0; i < 3; ++i) {
+		fs::path fp = wsDir / fileNames[i];
+		bool fExists = fs::exists(fp, ec);
+		uintmax_t fSize = fExists ? fs::file_size(fp, ec) : 0;
+		if (ec) fSize = 0;
+		if (i > 0) json += ",";
+		json += "{\"name\":\"" + std::string(fileNames[i]) +
+			"\",\"exists\":" + std::string(fExists ? "true" : "false") +
+			",\"size\":" + std::to_string(static_cast<unsigned long long>(fSize)) + "}";
+	}
+	json += "]}";
+	return json;
+}
+
+inline std::string scanMasterTreeJson(
+	const std::filesystem::path& masterDir,
+	const std::filesystem::path& cacheDir,
+	std::string(*escapeFn)(const std::string&)
+) {
+	namespace fs = std::filesystem;
+	std::error_code ec;
+	const bool masterExists = !masterDir.empty() && fs::exists(masterDir, ec) && fs::is_directory(masterDir, ec);
+
+	struct SubGroup {
+		std::string name;
+		std::string dir;
+		std::vector<std::string> workshopJsons;
+	};
+	std::vector<SubGroup> subfolders;
+	std::vector<std::string> directWorkshops;
+
+	if (masterExists) {
+		// Ensure coding and gpu dimension folders exist under active Space/master root
+		std::error_code dimEc;
+		if (!fs::exists(masterDir / "definitions.flow", dimEc)) {
+			fs::create_directories(masterDir / "coding", dimEc);
+			fs::create_directories(masterDir / "gpu", dimEc);
+		}
+		std::vector<fs::path> lvl1Dirs;
+		for (const auto& ent : fs::directory_iterator(masterDir, fs::directory_options::skip_permission_denied, ec)) {
+			if (!ent.is_directory(ec)) continue;
+			std::string dname = ent.path().filename().string();
+			if (isIgnoredExplorerDir(dname)) continue;
+			lvl1Dirs.push_back(ent.path());
+		}
+		std::sort(lvl1Dirs.begin(), lvl1Dirs.end(), [](const fs::path& a, const fs::path& b) {
+			return a.filename().string() < b.filename().string();
+		});
+
+		for (const fs::path& subPath : lvl1Dirs) {
+			const std::string subName = subPath.filename().string();
+			if (hasFlowWorkshopFiles(subPath)) {
+				directWorkshops.push_back(serializeWorkshopEntryJson(subPath, subName, "", escapeFn));
+				continue;
+			}
+
+			SubGroup sg;
+			sg.name = subName;
+			sg.dir = subPath.generic_string();
+
+			std::vector<fs::path> lvl2Dirs;
+			for (const auto& child : fs::directory_iterator(subPath, fs::directory_options::skip_permission_denied, ec)) {
+				if (!child.is_directory(ec)) continue;
+				std::string cname = child.path().filename().string();
+				if (isIgnoredExplorerDir(cname)) continue;
+				lvl2Dirs.push_back(child.path());
+			}
+			std::sort(lvl2Dirs.begin(), lvl2Dirs.end(), [](const fs::path& a, const fs::path& b) {
+				return a.filename().string() < b.filename().string();
+			});
+
+			for (const fs::path& wsPath : lvl2Dirs) {
+				sg.workshopJsons.push_back(
+					serializeWorkshopEntryJson(wsPath, wsPath.filename().string(), subName, escapeFn)
+				);
+			}
+
+			// Show subfolder if it contains a catalog, subfolder marker, workshops, or is a clean folder under Master
+			subfolders.push_back(std::move(sg));
+		}
+	}
+
+	std::string out = "{\"ok\":true,\"masterDir\":\"" + escapeFn(masterDir.generic_string()) +
+		"\",\"masterExists\":" + std::string(masterExists ? "true" : "false") +
+		",\"subfolders\":[";
+	for (size_t i = 0; i < subfolders.size(); ++i) {
+		if (i > 0) out += ",";
+		out += "{\"name\":\"" + escapeFn(subfolders[i].name) +
+			"\",\"dir\":\"" + escapeFn(subfolders[i].dir) +
+			"\",\"workshops\":[";
+		for (size_t k = 0; k < subfolders[i].workshopJsons.size(); ++k) {
+			if (k > 0) out += ",";
+			out += subfolders[i].workshopJsons[k];
+		}
+		out += "]}";
+	}
+	out += "],\"directWorkshops\":[";
+	for (size_t i = 0; i < directWorkshops.size(); ++i) {
+		if (i > 0) out += ",";
+		out += directWorkshops[i];
+	}
+	out += "],\"cacheWorkshop\":" + serializeWorkshopEntryJson(cacheDir, "Debug Cache", "", escapeFn) + "}";
+	return out;
+}
+
+inline bool seedEmptyWorkshopFolder(const std::filesystem::path& wsDir) {
+	std::error_code ec;
+	std::filesystem::create_directories(wsDir, ec);
+	bool okAll = true;
+	if (!std::filesystem::exists(wsDir / "definitions.flow", ec)) {
+		okAll &= writeTextFile(wsDir / "definitions.flow", "@flow-meta type=definitions version=1 globalScope=1\n\n");
+	}
+	if (!std::filesystem::exists(wsDir / "graph.flow", ec)) {
+		okAll &= writeTextFile(wsDir / "graph.flow", "@flow-meta type=graph version=1\n\n@wires\n@end\n");
+	}
+	if (!std::filesystem::exists(wsDir / "layout.flow", ec)) {
+		okAll &= writeTextFile(wsDir / "layout.flow", "@flow-meta type=layout version=1\n@viewport panX=0 panY=0 zoom=1 globalScope=1\n\n");
+	}
+	return okAll;
 }
 
 } // namespace flow_ws
