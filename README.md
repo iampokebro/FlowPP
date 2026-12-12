@@ -2,13 +2,22 @@
 
 > **Copyright © 2026 Himanshu Prem Singh Mahar (`IAMPOKEBRO`). All rights reserved.**
 
-**Flow++** is a visual C++ programming environment and fast-prototyping IDE that blends a node-graph workflow with live **Clang/LLVM ORC JIT** execution and notebook-style code cells.  
-It pairs a native **C++ / Chromium Embedded Framework (CEF)** backend (`Flow++.exe`, `FlyClangJIT.dll`, `libclang`) with a responsive HTML/CSS/JavaScript graph workspace.
+**Flow++** is a visual C++ and OpenCL programming environment built for **fast prototyping**. Connect execution signals and data snapshots on an infinite canvas, compile C++23 code live in-process via **LLVM/Clang JIT**, offload parallel kernels to **OpenCL** CPU/GPU devices, and export standalone `-O3` native executables.
+
+Built with a native **C++ / Chromium Embedded Framework (CEF)** backend (`Flow++.exe`, `FlyClangJIT.dll`, `libclang`, OpenCL runtime) paired with an HTML/CSS/JS node workspace.
 
 ---
 
-## Key Features
+## Documentation Guides
 
+<<<<<<< HEAD
+- **For Users (Beginner to Intermediate):**  
+  - [Flow++ User Guide (PDF)](docs/Flow++_User_Guide.pdf) | [Markdown](docs/Flow++_User_Guide.md)  
+  *Covers modes, keyboard/mouse controls, Search sections, signal vs snapshot wiring, multi-threading, structs, arrays/vectors/matrices, inline C++, Graph Functions, GPU acceleration, and standalone builds.*
+- **For AI Agents & Tooling Developers:**  
+  - [Flow++ AI Technical Reference (PDF)](docs/Flow++_AI_Technical_Reference.pdf) | [Markdown](docs/Flow++_AI_Technical_Reference.md)  
+  *Covers workspace filesystem layout, 3-file `.flow` syntax (`definitions.flow`, `graph.flow`, `layout.flow`), node/pin schemas, `app://func` endpoints, runtime execution, and the standalone `-O3` C++ compiler pipeline.*
+=======
 ### Live C++23 Compilation & JIT Execution
 - **Code Node (`Code Node`)**: Write full C++ modules with manual `#include`s, `constexpr`, structs/classes, and free functions, JIT-compiled to custom namespaces and callable across nodes with `!func(...)`.
 - **Function Initializer (`Function`)**: Author reusable SmartFunctions with `#include` / `$group` macro imports, module priority ordering, and scope access controls.
@@ -30,53 +39,76 @@ It pairs a native **C++ / Chromium Embedded Framework (CEF)** backend (`Flow++.e
 ### Workspace Save & Load (`.flow` 3-File Format)
 - **Structured `.flow` Format**: Saves projects cleanly into `definitions.flow`, `graph.flow`, and `layout.flow` for both human inspection and AI tooling.
 - **Debug & Release Modes**: Save/load directly via the `Cache/Workspace` folder in **Debug Mode** (with optional auto-load on startup), or pick folders via the native OS Explorer in **Release Mode** with shared root metadata in `flowpp_projects.json`.
+>>>>>>> 4cd680a85c64c55bd152b1e19404c516d4a3596a
 
 ---
 
-## Architecture Overview
+## Core Highlights
 
-| Component | Role |
+- **Release Launcher & Debug Mode**: Compact project launcher (`+ New Project`, `Open Project`, and `Delete` with confirmation) for organized disk projects, plus instant **Debug Cache Mode** for rapid experimentation.
+- **Live C++23 Coding Nodes**: Author standalone modules (`Code Node` callable via `!func()`), SmartFunctions (`Function Init` / `Function Call`), `Inline Code` cells, reusable header `$group`s (`Include`), and visual `Graph Function` subgraphs.
+- **Scoped Variables, Containers & Structs**: Strict `Create Var` / `Use Var` / `Delete Var` lifecycle, `LocalSpace` & `ScopeId` visibility safety, `Struct` / `Use Struct` (`$obj.field`), `Array`, growable `Vector` (`Push Back`), interactive **2D Matrix Grid**, and `type_in` instance-based container chaining.
+- **Multi-Threading & Synchronized Flow**: `Start`, `Thread Fork`, `Merge` (`All` / `Any`), `Wait Idle`, `If / Else`, `For Loop`, `While Loop`, `End`, plus multi-thread error checkpointing & **Forward** resume.
+- **Coding & GPU Dimensions + Cross-Workspace Portals**: Toggle between CPU C++ (**Coding**) and OpenCL C99 (**GPU**) dimensions, bridge workspaces via `Send Signal` / `Send Dimension`, and run `GpuMatMul` with automatic size matching at runtime.
+- **Standalone `-O3` Compiler (`Compile Run`)**: Translates your graph into clean standalone C++20 (includes, forward declarations, uninitialized Globals & `Lc<Space>_<Var>` locals, `int main()` with default variable initializations + graph execution, `assert` checks, and function bodies) and compiles/launches a native executable.
+
+---
+
+## Quick Controls
+
+| Input | Action |
 | :--- | :--- |
-| **`Flow++.exe`** (`Flow++/main.cpp`, CEF host) | Native frameless window, custom `app://` scheme/query router, file dialogs, and process host |
-| **`FlyClangJIT.dll` + `libclang.dll`** | C++23 AST indexing and runtime LLVM ORC JIT compilation |
-| **`Flow++/Backend/`** | `DataManager`, `HandlerMasterFunction`, `HandlerMasterVar`, `HandlerSmartFunction`, and `.flow` workspace serialization |
-| **`appData/Frontend/`** | HTML/CSS/ES-Module node canvas, wire engine, execution orchestrator, and docked console |
+| `Space` | Open Search Palette (drag wires to empty canvas to add & auto-link, or drop node onto wire to splice) |
+| `Arrow Keys` | Jump selection to nearest node on that axis |
+| `Ctrl + W/A/S/D` / `Ctrl + Arrows` | Pan camera / Move selected node |
+| `Shift + W/A/S/D` + `Alt + Arrows` | Select output pin & wire nodes entirely from the keyboard |
+| `Ctrl + Space` | Delete selected node |
+| `Alt + F` / `Ctrl + F` | Toggle fullscreen IDE editor / Find inside code node |
+| `Ctrl + Shift + S` / `Ctrl + O` | Save / Open project |
+
+*(See [docs/Flow++_User_Guide.pdf](docs/Flow++_User_Guide.pdf) for the full shortcut and workflow guide.)*
 
 ---
 
-## Building & Running from Source (Windows / Visual Studio)
+## Setup & Building from Source (Windows)
 
 ### Prerequisites
-- **Visual Studio** with C++23 / `ClangCL` toolset (`x64`)
-- **LLVM / Clang (C++23+)** prebuilt headers and libraries
-- **Chromium Embedded Framework (CEF)** built with Visual Studio
+- **Visual Studio** (C++23 / `ClangCL` toolset, `x64`)
+- **LLVM / `libclang` (C++23+)** headers, libraries, and runtime DLLs
+- **Chromium Embedded Framework (CEF)** built with Visual Studio (`../cef/build`)
 
 ### Setup Steps
 1. **Install LLVM / `libclang`**  
-   Download a `libclang` / LLVM release supporting C++23+ and copy its contents into:
+   Download a `libclang` / LLVM release supporting C++23+ and copy all internal contents into:
    ```text
    Flow++/LLVM_DIR/
    ```
-   Ensure the LLVM/`libclang` `bin` directory is on your Windows `PATH` (or place `libclang.dll` alongside the executable).
+   Add the `libclang` `bin` directory to your Windows `PATH` (or place `libclang.dll` beside `Flow++.exe`).
 
 2. **Install CEF (`CEF_ROOT` & `lib`)**  
-   Build CEF in Visual Studio (`../cef/build`) and place the files as follows:
-   - Copy CEF headers (`include/`, etc.) into `Flow++/CEF_ROOT/`
-   - Copy `libcef.lib` and `libcef_dll_wrapper.lib` into `Flow++/lib/` (and `Flow++/lib/Release/` for Release builds)
-   - Copy all CEF runtime redistributables (`libcef.dll`, `chrome_elf.dll`, `icudtl.dat`, `resources.pak`, `v8_context_snapshot.bin`, `locales/`, etc.) into your executable output directory (e.g., `x64/Debug/`, `x64/Release/`, or `dist/`).
+   - Copy CEF `include/` headers into `Flow++/CEF_ROOT/`
+   - Copy `libcef.lib` and `libcef_dll_wrapper.lib` into `Flow++/lib/` (and `Flow++/lib/Release/` for Release)
+   - Copy all CEF runtime binaries (`libcef.dll`, `chrome_elf.dll`, `icudtl.dat`, `resources.pak`, `v8_context_snapshot.bin`, `locales/`, etc.) into your executable output folder (`x64/Debug/`, `x64/Release/`, or `dist/`).
 
-3. **Copy `appData` & Verify Cache Folder**  
-   Ensure `appData/` (containing `Frontend/`, `Backend/`, and `Externals/`) sits next to `Flow++.exe`.  
-   If running from the repository development directory, keep `Flow++/cef_cache/` available (runtime cache/state is also stored in `%LOCALAPPDATA%\Flow++`).
+3. **Verify Runtime Folders (`appData` & `cef_cache`)**  
+   - Ensure `appData/` (`Frontend/`, `Backend/`, `Externals/`) is copied alongside `Flow++.exe`.
+   - Create `Flow++/cef_cache/` when running from source.
 
-4. **Build in Visual Studio**  
-   Open `Flow++.vcxproj`, select **Debug | x64** or **Release | x64**, and build.
+4. **Build & Run**  
+   Open `Flow++.slnx` in Visual Studio, choose **Debug | x64** or **Release | x64**, and build.
 
 ---
 
-## Screenshots
+## Packaging a Windows Installer (`.msi`)
 
-<img width="1421" height="843" alt="Screenshot 2026-10-17 104737" src="https://github.com/user-attachments/assets/041aa847-3741-48d5-a0ce-32deff2ff9e5" />
-<img width="1917" height="1015" alt="Screenshot 2026-12-07 010338" src="https://github.com/user-attachments/assets/4487a7ae-1933-4889-893a-738af8d9a50b" />
-<img width="867" height="475" alt="Screenshot 2026-11-29 115646" src="https://github.com/user-attachments/assets/5feb9079-d52e-4246-87e3-f2dbb3ed63cc" />
-<img width="777" height="497" alt="Screenshot 2026-12-07 010346" src="https://github.com/user-attachments/assets/32adbfe1-16dd-41a9-91b3-2bc1b9987e3c" />
+Flow++ uses **WiX Toolset v5** (`wix.exe`) with [flow++ Beta 1.wxs](flow++%20Beta%201.wxs), which bundles everything inside `dist/`:
+
+1. **Stage Release Files in `dist/`**  
+   Build **Release | x64** and make sure `dist/` contains the latest `Flow++.exe`, `FlyClangJIT.dll`, `libclang.dll`, CEF runtime binaries (`libcef.dll`, `chrome_elf.dll`, `icudtl.dat`, `resources.pak`, `v8_context_snapshot.bin`, `locales/`, etc.), `clang/`, `Special/`, and synced `appData/`.
+
+2. **Build the `.msi` with WiX**  
+   Install WiX if needed (`dotnet tool install --global wix`), then run from the repository root:
+   ```powershell
+   wix build "flow++ Beta 1.wxs" -arch x64 -o "Flow++ Beta 1.0.msi"
+   ```
+   *(Bump `Version="..."` in `flow++ Beta 1.wxs` for new releases while keeping `UpgradeCode` unchanged so upgrades replace older versions automatically.)*
