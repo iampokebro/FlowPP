@@ -112,3 +112,10 @@ Flow++ uses **WiX Toolset v5** (`wix.exe`) with [flow++ Beta 1.wxs](flow++%20Bet
    wix build "flow++ Beta 1.wxs" -arch x64 -o "Flow++ Beta 1.0.msi"
    ```
    *(Bump `Version="..."` in `flow++ Beta 1.wxs` for new releases while keeping `UpgradeCode` unchanged so upgrades replace older versions automatically.)*
+
+   
+Use Of Compile Button Native C++ Speed
+<img width="1576" height="823" alt="Screenshot 2026-12-12 095426" src="https://github.com/user-attachments/assets/c4cab654-a0d3-44fe-a441-1b21b1eede6d" />
+
+Use of Run Button Fast Prototyping(like Python and Jupiter Notebook)
+<img width="1597" height="702" alt="Screenshot 2026-12-12 095447" src="https://github.com/user-attachments/assets/5bcd3dfa-b3b7-4030-851f-7d54caf66562" />
