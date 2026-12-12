@@ -1,0 +1,964 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [ 6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R 18 0 R 20 0 R 22 0 R ] /Count 9 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 5723 >>
+stream
+BT /F2 18 Tf 0.06 0.09 0.16 rg 1 0 0 1 46 774 Tm (Flow++ AI Technical Reference) Tj ET
+1.4 w 0.15 0.39 0.92 RG 46 772 m 549 772 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 742 Tm (.flow File Specification, Project Filesystem, Runtime Execution & C++) Tj ET
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 726 Tm (Compilation) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 725 m 549 725 l S
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 702 Tm (Target Audience: Coding agents, automated graph synthesizers, compilers, and tooling integrating) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 688.6 Tm (directly with Flow++ project directories and backend services.) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 674.2 m 549 674.2 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 643.2 Tm (Table of Contents) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 642.2 m 549 642.2 l S
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 624.2 Tm (1.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 624.2 Tm (Filesystem & Project Structure) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 611.2 Tm (2.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 611.2 Tm (Three-File .flow Grammar \(definitions, graph, layout\)) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 598.2 Tm (3.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 598.2 Tm (Complete Node, Attribute & Pin Contract) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 585.2 Tm (4.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 585.2 Tm (Variable Scope, Priority, $var & !func Semantics) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 572.2 Tm (5.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 572.2 Tm (Runtime Execution & app://func Protocol) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 559.2 Tm (6.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 559.2 Tm (Standalone Flow-to-C++ Compiler Pipeline \(-O3\)) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 546.2 Tm (7.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 546.2 Tm (Complete End-to-End Valid Example) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 533.2 Tm (8.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 533.2 Tm (AI Authoring Checklist & Hard Invariants) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 521.2 m 549 521.2 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 490.2 Tm (1. Filesystem & Project Structure) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 489.2 m 549 489.2 l S
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 462.2 Tm (Global Application Metadata) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 448.2 Tm (Stored in flow_paths::getAppDataDir\(\):) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 432.8 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 432.8 Tm (flowpp_workspace_meta.json:) Tj ET
+0.08 0.11 0.16 rg 46 335 503 94.8 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 417.8 Tm (  {) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 407.2 Tm (    "mode": "release",) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 396.6 Tm (    "autoLoadCache": false,) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 386 Tm (    "projectsRoot": "C:/Projects",) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 375.4 Tm (    "lastProjectDir": "C:/Projects/MyApp",) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 364.8 Tm (    "masterDir": "C:/Projects/MyApp/Space",) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 354.2 Tm (    "recentProjects": ["C:/Projects/MyApp"]) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 343.6 Tm (  }) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 319 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 319 Tm (Debug Cache Workshop \(mode == "debug"\): <appDataDir>/Cache/Workspace/{definitions.flow, graph.flow,) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 306 Tm (layout.flow}) Tj ET
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 284 Tm (Release Project Hierarchy) Tj ET
+0.08 0.11 0.16 rg 46 79.2 503 200.8 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 268 Tm (<ProjectRoot>/) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 257.4 Tm (+-- flowpp_project.json           # Project metadata {"version":1,"name":"MyApp","workspacesSubfol) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 246.8 Tm (der":"Space","masterDir":"..."}) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 236.2 Tm (+-- Space/) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 225.6 Tm (    +-- coding/) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 215 Tm (    |   +-- main/                 # Default coding workspace \(must contain Start & End for Start/C) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 204.4 Tm (ompile\)) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 193.8 Tm (    |   |   +-- definitions.flow) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 183.2 Tm (    |   |   +-- graph.flow) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 172.6 Tm (    |   |   +-- layout.flow) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 162 Tm (    |   +-- <sub_workspace>/) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 151.4 Tm (    |       +-- definitions.flow) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 140.8 Tm (    |       +-- graph.flow) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 130.2 Tm (    |       +-- layout.flow) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 119.6 Tm (    +-- gpu/) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 109 Tm (        +-- main/                 # Default GPU OpenCL C99 workspace \(no Start/End required\)) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 98.4 Tm (            +-- definitions.flow) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 87.8 Tm (            +-- graph.flow) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 46 816 Tm (Flow++ AI Technical Reference) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 494 22 Tm (Page 1 of 9) Tj ET
+
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 5283 >>
+stream
+0.08 0.11 0.16 rg 46 769.4 503 20.6 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 778 Tm (            +-- layout.flow) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 753.4 Tm (\(In addition, flowpp_projects.json is written in the parent directory of saved workshops tracking) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 740 Tm (node/wire counts, global scope, and timestamps\).) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 725.6 m 549 725.6 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 694.6 Tm (2. Three-File .flow Grammar \(definitions, graph, layout\)) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 693.6 m 549 693.6 l S
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 670.6 Tm (Every workshop directory MUST store 3 UTF-8 text files serialized/parsed by workspaceIO.js and) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 657.2 Tm (flowToCppCompiler.js.) Tj ET
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 632.8 Tm (2.1 Attribute Quoting Rules \(qAttr / unqAttr\)) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 618.8 Tm (Key-value regex used by both workspaceIO.js and flowToCppCompiler.js:) Tj ET
+0.08 0.11 0.16 rg 46 592.8 503 20.6 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 601.4 Tm (/\([A-Za-z_][A-Za-z0-9_]*\)=\("\(?:\\\\.|[^"\\\\]\)*"|\\\([^\\\)]*\\\)|[^\\s]+\)/g) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 576.8 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 576.8 Tm (Strings containing spaces, quotes, newlines, or special characters MUST be double-quoted "..." with) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 563.8 Tm (escapes \\\\, \\", \\n, \\r, \\t.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 550.8 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 550.8 Tm (Argument lists use unquoted parenthesized tuples args=\("arg0", "arg1"\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 537.8 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 537.8 Tm (Comments start with #. Blank lines are ignored outside multiline blocks.) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 525.8 m 549 525.8 l S
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 498.8 Tm (2.2 definitions.flow Grammar) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 484.8 Tm (Header:) Tj ET
+0.08 0.11 0.16 rg 46 458.8 503 20.6 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 467.4 Tm (@flow-meta type=definitions version=1 globalScope=1 dimension=coding) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 442.8 Tm (\(dimension is coding or gpu\).) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 422.4 Tm (Supported top-level blocks:) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 402 Tm (#### A. @space / @var) Tj ET
+0.08 0.11 0.16 rg 46 333.6 503 63 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 384.6 Tm (@space Global scope=0) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 374 Tm (  @var count type=int val="10" locked=false) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 363.4 Tm (  @var arr type=array val="1, 2, 3, 4" locked=false elemType="double" rows=1 cols=4) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 352.8 Tm (  @var mat type=matrix val="1, 0, 0, 1" locked=false elemType="float" rows=2 cols=2) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 342.2 Tm (@end) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 317.6 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 317.6 Tm (Global and GPU always use scope=0.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 304.6 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 304.6 Tm (Container types \(array, vector, matrix\) include elemType, rows, cols. elemType may be a scalar \(double,) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 291.6 Tm (float, int, string, char, bool\), a defined struct name \(Player\), or a nested container \(vector<int>,) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 278.6 Tm (array<Player>, etc.\).) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 260.6 Tm (#### B. @include) Tj ET
+0.08 0.11 0.16 rg 46 234.6 503 20.6 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 243.2 Tm (@include mathgrp "cmath, vector") Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 218.6 Tm (Defines $groupname reusable in @sfunc imports="$mathgrp" or Project C++ includes.) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 198.2 Tm (#### C. @struct / @field) Tj ET
+0.08 0.11 0.16 rg 46 140.4 503 52.4 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 180.8 Tm (@struct Player dim=coding) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 170.2 Tm (  @field hp type="int" elemType="" val="100" rows=3 cols=4) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 159.6 Tm (  @field inv type="vector<int>" elemType="int" val="" rows=3 cols=4) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 149 Tm (@end) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 119.4 Tm (#### D. @code \(Raw C++ / OpenCL Module Block\)) Tj ET
+0.08 0.11 0.16 rg 46 72.2 503 41.8 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 102 Tm (@code MathMod scope=1 priority="" dim=coding) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 91.4 Tm (#include <cmath>) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 80.8 Tm (constexpr double PI = 3.14159265358979;) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 46 816 Tm (Flow++ AI Technical Reference) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 494 22 Tm (Page 2 of 9) Tj ET
+
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 4618 >>
+stream
+0.08 0.11 0.16 rg 46 758.8 503 31.2 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 778 Tm (double square\(double x\) { return x * x; }) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 767.4 Tm (@end) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 737.8 Tm (#### E. @sfunc \(SmartFunction Block\)) Tj ET
+0.08 0.11 0.16 rg 46 680 503 52.4 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 720.4 Tm (@sfunc addToCount group="" ret="int" scope=1 priority="" imports="" dim=coding) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 709.8 Tm (int k = $count;) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 699.2 Tm (return k + 1;) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 688.6 Tm (@end) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 659 Tm (#### F. @inline \(Inline Code Node Body\)) Tj ET
+0.08 0.11 0.16 rg 46 611.8 503 41.8 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 641.6 Tm (@inline inline_1 space="Global" scope=1 rType="int" imports="" priority="" dim=coding) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 631 Tm (return $count * 2;) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 620.4 Tm (@end) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 590.8 Tm (#### G. @graphfunc \(Visual Graph Function Subgraph\)) Tj ET
+0.08 0.11 0.16 rg 46 490.6 503 94.8 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 573.4 Tm (@graphfunc gfa_1) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 562.8 Tm (  @gfnode gfa_1__varu_1 : UseVar space="Global" varName="x" val="$param0" -> \(exec_out:sig, var_ou) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 552.2 Tm (t:int\)) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 541.6 Tm (  @gfpos gfa_1__varu_1 x=180 y=60) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 531 Tm (  @gfwire __entry__.exec_out -> gfa_1__varu_1.exec_in) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 520.4 Tm (  @gfwire __entry__.param_0 -> gfa_1__varu_1.var_in) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 509.8 Tm (  @gfwire gfa_1__varu_1.exec_out -> __end__.exec_in) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 499.2 Tm (@end) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 474.6 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 474.6 Tm (Boundary pseudo-IDs inside @gfwire: __entry__ \(pins: exec_out, param_0, param_1, ...\) and __end__) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 461.6 Tm (\(pins: exec_in, ret_0, ret_1, ...\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 448.6 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 448.6 Tm (Subnode IDs inside a GraphFuncArea are prefixed with <areaNodeId>__.) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 436.6 m 549 436.6 l S
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 409.6 Tm (2.3 graph.flow Grammar) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 395.6 Tm (Header:) Tj ET
+0.08 0.11 0.16 rg 46 369.6 503 20.6 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 378.2 Tm (@flow-meta type=graph version=1) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 348.6 Tm (Node records \(must come before @wires\):) Tj ET
+0.08 0.11 0.16 rg 46 322.6 503 20.6 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 331.2 Tm (@node <nodeId> : <Kind> <key=val...> -> \(<outPin>:<type>, ...\)) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 301.6 Tm (Wire records:) Tj ET
+0.08 0.11 0.16 rg 46 254.4 503 41.8 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 284.2 Tm (@wires) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 273.6 Tm (<srcNodeId>.<srcPinName> -> <dstNodeId>.<dstPinName>) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 263 Tm (@end) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 239.4 m 549 239.4 l S
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 212.4 Tm (2.4 layout.flow Grammar) Tj ET
+0.08 0.11 0.16 rg 46 145.4 503 63 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 196.4 Tm (@flow-meta type=layout version=1) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 185.8 Tm (@viewport panX=0 panY=0 zoom=1 globalScope=1) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 175.2 Tm () Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 164.6 Tm (@pos start_1 x=120 y=180) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 154 Tm (@pos end_2 x=640 y=180) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 130.4 m 549 130.4 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 99.4 Tm (3. Complete Node, Attribute & Pin Contract) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 98.4 m 549 98.4 l S
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 71.4 Tm (Coding & Shared Control / Logic / Threading Nodes) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 46 816 Tm (Flow++ AI Technical Reference) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 494 22 Tm (Page 3 of 9) Tj ET
+
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 13 0 R >>
+endobj
+13 0 obj
+<< /Length 16880 >>
+stream
+0.12 0.16 0.23 rg 46 761 503 29 re f
+0.5 w 0.8 0.84 0.88 RG 46 761 m 549 761 l S
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 50 779 Tm (@node Kind) Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 88.69 779 Tm (Key Attributes) Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 127.38 779 Tm (Input Pins) Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 127.38 768 Tm (\(kind\)) Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 166.08 779 Tm (Output Pins) Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 166.08 768 Tm (\(kind\)) Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 204.77 779 Tm () Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 243.46 779 Tm () Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 282.15 779 Tm () Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 320.85 779 Tm () Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 359.54 779 Tm () Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 398.23 779 Tm () Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 436.92 779 Tm () Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 475.62 779 Tm () Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 514.31 779 Tm () Tj ET
+0.96 0.97 0.99 rg 46 743 503 18 re f
+0.5 w 0.8 0.84 0.88 RG 46 743 m 549 743 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 750 Tm (Start) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 750 Tm (\(none\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 127.38 750 Tm (\(none\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 750 Tm (thread_0 \(sig\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 204.77 750 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 243.46 750 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 282.15 750 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 320.85 750 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 359.54 750 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 398.23 750 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 436.92 750 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 475.62 750 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 514.31 750 Tm () Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 725 m 549 725 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 732 Tm (End) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 732 Tm (\(none\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 127.38 732 Tm (exec_in \(sig\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 732 Tm (exec_out \(sig\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 204.77 732 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 243.46 732 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 282.15 732 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 320.85 732 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 359.54 732 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 398.23 732 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 436.92 732 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 475.62 732 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 514.31 732 Tm () Tj ET
+0.96 0.97 0.99 rg 46 707 503 18 re f
+0.5 w 0.8 0.84 0.88 RG 46 707 m 549 707 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 714 Tm (WaitIdle) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 714 Tm (\(none\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 127.38 714 Tm (exec_in \(sig\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 714 Tm (exec_out \(sig\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 204.77 714 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 243.46 714 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 282.15 714 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 320.85 714 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 359.54 714 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 398.23 714 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 436.92 714 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 475.62 714 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 514.31 714 Tm () Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 667 m 549 667 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 696 Tm (ThreadFork) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 696 Tm (count=4) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 127.38 696 Tm (exec_in \(sig\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 696 Tm (thread_0 ...) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 685 Tm (thread_<N-1>) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 674 Tm (\(sig\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 204.77 696 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 243.46 696 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 282.15 696 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 320.85 696 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 359.54 696 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 398.23 696 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 436.92 696 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 475.62 696 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 514.31 696 Tm () Tj ET
+0.96 0.97 0.99 rg 46 638 503 29 re f
+0.5 w 0.8 0.84 0.88 RG 46 638 m 549 638 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 656 Tm (Merge) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 656 Tm (count=2) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 645 Tm (mode="all"\\) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 127.38 656 Tm ("any") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 656 Tm (in_0 ...) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 645 Tm (in_<N-1> \(sig\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 204.77 656 Tm (exec_out \(sig\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 243.46 656 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 282.15 656 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 320.85 656 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 359.54 656 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 398.23 656 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 436.92 656 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 475.62 656 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 514.31 656 Tm () Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 598 m 549 598 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 627 Tm (IfElse) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 627 Tm (dim=coding) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 616 Tm (op="=="\\) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 127.38 627 Tm ("!="\\) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 627 Tm ("<"\\) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 204.77 627 Tm (">"\\) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 243.46 627 Tm ("<="\\) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 282.15 627 Tm (">="\\) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 320.85 627 Tm ("&&"\\) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 359.54 627 Tm ("\\) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 398.23 627 Tm (\\) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 436.92 627 Tm (" valA="") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 436.92 616 Tm (valB="") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 475.62 627 Tm (exec_in \(sig\),) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 475.62 616 Tm (in_a \(data\),) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 475.62 605 Tm (in_b \(data\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 514.31 627 Tm (if_out \(sig\),) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 514.31 616 Tm (else_out \(sig\)) Tj ET
+0.96 0.97 0.99 rg 46 525 503 73 re f
+0.5 w 0.8 0.84 0.88 RG 46 525 m 549 525 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 587 Tm (ForLoop) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 587 Tm (dim=coding) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 576 Tm (space="Global") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 565 Tm (varName="i") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 554 Tm (start="0") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 543 Tm (op="<" end="5") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 532 Tm (step="1") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 127.38 587 Tm (exec_in \(sig\),) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 127.38 576 Tm (start_in) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 127.38 565 Tm (\(data\), end_in) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 127.38 554 Tm (\(data\),) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 127.38 543 Tm (step_in \(data\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 587 Tm (loop_body) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 576 Tm (\(sig\),) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 565 Tm (done_out) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 554 Tm (\(sig\),) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 543 Tm (iter_out) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 532 Tm (\(data\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 204.77 587 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 243.46 587 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 282.15 587 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 320.85 587 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 359.54 587 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 398.23 587 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 436.92 587 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 475.62 587 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 514.31 587 Tm () Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 452 m 549 452 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 514 Tm (WhileLoop) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 514 Tm (dim=coding) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 503 Tm (space="Global") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 492 Tm (valA="$i") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 481 Tm (op="<") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 470 Tm (valB="5") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 88.69 459 Tm (maxIter=1000) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 127.38 514 Tm (exec_in \(sig\),) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 127.38 503 Tm (in_a \(data\),) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 127.38 492 Tm (in_b \(data\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 514 Tm (loop_body) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 503 Tm (\(sig\),) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 492 Tm (done_out) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 481 Tm (\(sig\),) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 470 Tm (iter_out) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 166.08 459 Tm (\(data\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 204.77 514 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 243.46 514 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 282.15 514 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 320.85 514 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 359.54 514 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 398.23 514 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 436.92 514 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 475.62 514 Tm () Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 514.31 514 Tm () Tj ET
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 427 Tm (Variables, Containers & Struct Nodes) Tj ET
+0.12 0.16 0.23 rg 46 400 503 18 re f
+0.5 w 0.8 0.84 0.88 RG 46 400 m 549 400 l S
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 50 407 Tm (@node Kind) Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 175.75 407 Tm (Key Attributes) Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 301.5 407 Tm (Input Pins \(kind\)) Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 427.25 407 Tm (Output Pins \(kind\)) Tj ET
+0.96 0.97 0.99 rg 46 382 503 18 re f
+0.5 w 0.8 0.84 0.88 RG 46 382 m 549 382 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 389 Tm (LocalSpace / GpuSpace) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 389 Tm (spaceName="Local1") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 389 Tm (\(none\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 389 Tm (space_out \(data\)) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 353 m 549 353 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 371 Tm (CreateVar / GpuCreateVar) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 371 Tm (space="Global" varName="x") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 360 Tm (varType="int" val="0") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 371 Tm (\(none\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 371 Tm (var_out \(data\)) Tj ET
+0.96 0.97 0.99 rg 46 324 503 29 re f
+0.5 w 0.8 0.84 0.88 RG 46 324 m 549 324 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 342 Tm (UseVar / GpuUseVar) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 342 Tm (space="Global" varName="x") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 331 Tm (val="") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 342 Tm (exec_in \(sig\), var_in \(data\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 342 Tm (exec_out \(sig\), var_out) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 331 Tm (\(data\)) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 306 m 549 306 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 313 Tm (DeleteVar / GpuDeleteVar) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 313 Tm (space="Global" varName="x") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 313 Tm (exec_in \(sig\), var_in \(data\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 313 Tm (exec_out \(sig\)) Tj ET
+0.96 0.97 0.99 rg 46 255 503 51 re f
+0.5 w 0.8 0.84 0.88 RG 46 255 m 549 255 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 295 Tm (CreateArray / GpuCreateArray) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 295 Tm (space="Global") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 284 Tm (varName="arr1") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 273 Tm (elemType="double" rows=1) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 262 Tm (cols=4 fill="") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 295 Tm (space_in \(data, coding) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 284 Tm (only\), type_in \(data\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 295 Tm (var_out \(data\)) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 204 m 549 204 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 244 Tm (CreateVector /) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 233 Tm (GpuCreateVector) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 244 Tm (space="Global") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 233 Tm (varName="vec1") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 222 Tm (elemType="double" rows=1) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 211 Tm (cols=4 fill="") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 244 Tm (space_in \(data, coding) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 233 Tm (only\), type_in \(data\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 244 Tm (var_out \(data\)) Tj ET
+0.96 0.97 0.99 rg 46 153 503 51 re f
+0.5 w 0.8 0.84 0.88 RG 46 153 m 549 153 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 193 Tm (CreateMatrix /) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 182 Tm (GpuCreateMatrix) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 193 Tm (space="Global") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 182 Tm (varName="mat1") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 171 Tm (elemType="double" rows=3) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 160 Tm (cols=3 fill="") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 193 Tm (space_in \(data, coding) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 182 Tm (only\), type_in \(data\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 193 Tm (var_out \(data\)) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 124 m 549 124 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 142 Tm (VectorPushBack /) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 131 Tm (GpuVectorPushBack) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 142 Tm (dim=coding space="Global") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 131 Tm (varName="vec1" val="") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 142 Tm (exec_in \(sig\), vec_in) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 131 Tm (\(data\), val_in \(data\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 142 Tm (exec_out \(sig\), var_out) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 131 Tm (\(data\)) Tj ET
+0.96 0.97 0.99 rg 46 95 503 29 re f
+0.5 w 0.8 0.84 0.88 RG 46 95 m 549 95 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 113 Tm (StructDef) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 113 Tm (ref="Player" dim=coding) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 102 Tm (\(schema in @struct\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 113 Tm (\(none\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 113 Tm (\(none\)) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 46 816 Tm (Flow++ AI Technical Reference) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 494 22 Tm (Page 4 of 9) Tj ET
+
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 15 0 R >>
+endobj
+15 0 obj
+<< /Length 10673 >>
+stream
+0.5 w 0.8 0.84 0.88 RG 46 750 m 549 750 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 779 Tm (UseStruct) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 779 Tm (parent="Player" name="p1") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 768 Tm (space="Global" scopeId=1) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 757 Tm (overrides="{}" dim=coding) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 779 Tm (exec_in \(sig\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 779 Tm (exec_out \(sig\), var_out) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 768 Tm (\(data\)) Tj ET
+0.96 0.97 0.99 rg 46 710 503 40 re f
+0.5 w 0.8 0.84 0.88 RG 46 710 m 549 710 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 739 Tm (AreaVar) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 739 Tm (dim=coding varName="tmp") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 728 Tm (varType="double" val="") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 717 Tm (\(inside @graphfunc only\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 739 Tm (\(none\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 739 Tm (var_out \(data\)) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 681 m 549 681 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 699 Tm (GpuBuffer) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 699 Tm (name="buf1" elemType="float") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 688 Tm (size=64 fill="") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 699 Tm (\(none\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 699 Tm (buf_out \(data\)) Tj ET
+0.96 0.97 0.99 rg 46 663 503 18 re f
+0.5 w 0.8 0.84 0.88 RG 46 663 m 549 663 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 670 Tm (GpuDispatch) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 670 Tm (globalSize=256 localSize=0) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 670 Tm (exec_in \(sig\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 670 Tm (exec_out \(sig\)) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 642 Tm (Instance Chaining Rule \(type_in\): Connecting any CreateArray / CreateVector / CreateMatrix / UseStruct /) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 628.6 Tm (CreateVar var_out pin into a downstream container's type_in sets the downstream elemType dynamically to) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 615.2 Tm (<srcKind><srcElemType> \(e.g., vector<int>\) or <StructName> both at runtime and inside) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 601.8 Tm (flowToCppCompiler.js.) Tj ET
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 577.4 Tm (Code, Call & Cross-Dimension Nodes) Tj ET
+0.12 0.16 0.23 rg 46 550.4 503 18 re f
+0.5 w 0.8 0.84 0.88 RG 46 550.4 m 549 550.4 l S
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 50 557.4 Tm (@node Kind) Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 175.75 557.4 Tm (Key Attributes) Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 301.5 557.4 Tm (Input Pins \(kind\)) Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 427.25 557.4 Tm (Output Pins \(kind\)) Tj ET
+0.96 0.97 0.99 rg 46 521.4 503 29 re f
+0.5 w 0.8 0.84 0.88 RG 46 521.4 m 549 521.4 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 539.4 Tm (Include) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 539.4 Tm (groupName="mathgrp") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 528.4 Tm (libs="cmath, vector") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 539.4 Tm (\(none\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 539.4 Tm (\(none\)) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 492.4 m 549 492.4 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 510.4 Tm (CodeNode) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 510.4 Tm (ref="Module1" dim=coding) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 499.4 Tm (\(code in @code\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 510.4 Tm (\(none\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 510.4 Tm (\(none\)) Tj ET
+0.96 0.97 0.99 rg 46 463.4 503 29 re f
+0.5 w 0.8 0.84 0.88 RG 46 463.4 m 549 463.4 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 481.4 Tm (FuncInit) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 481.4 Tm (ref="fnName" scope=1) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 470.4 Tm (dim=coding \(code in @sfunc\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 481.4 Tm (\(none\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 481.4 Tm (\(none\)) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 434.4 m 549 434.4 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 452.4 Tm (InlineCode) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 452.4 Tm (ref="<nodeId>" dim=coding) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 441.4 Tm (\(code in @inline\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 452.4 Tm (exec_in \(sig\), space_in) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 441.4 Tm (\(data\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 452.4 Tm (exec_out \(sig\), return_out) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 441.4 Tm (\(data\)) Tj ET
+0.96 0.97 0.99 rg 46 394.4 503 40 re f
+0.5 w 0.8 0.84 0.88 RG 46 394.4 m 549 394.4 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 423.4 Tm (FunctionCall) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 423.4 Tm (fName="fn" space="Global") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 412.4 Tm (scopeId=1 codeNode="") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 401.4 Tm (dim=coding args=\(...\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 423.4 Tm (exec_in \(sig\), space_in) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 412.4 Tm (\(data\), arg_0..N \(data\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 423.4 Tm (exec_out \(sig\), return_out) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 412.4 Tm (\(data\)) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 354.4 m 549 354.4 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 383.4 Tm (CallFunc) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 383.4 Tm (fName="Print" space="Global") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 372.4 Tm (codeNode="" dim=coding) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 361.4 Tm (args=\(...\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 383.4 Tm (exec_in \(sig\), arg_0..N) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 372.4 Tm (\(data\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 383.4 Tm (exec_out \(sig\), return_out) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 372.4 Tm (\(data\)) Tj ET
+0.96 0.97 0.99 rg 46 270.4 503 84 re f
+0.5 w 0.8 0.84 0.88 RG 46 270.4 m 549 270.4 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 343.4 Tm (GraphFuncArea) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 343.4 Tm (fnName="fn" dim=coding) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 332.4 Tm (scope=1 width=760 height=440) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 321.4 Tm (min=false compiled=true) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 310.4 Tm (entryX=... entryY=...) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 299.4 Tm (endX=... endY=...) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 288.4 Tm (params="[...]") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 277.4 Tm (outputs="[...]") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 343.4 Tm (\(none externally\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 343.4 Tm (\(none\)) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 241.4 m 549 241.4 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 259.4 Tm (GraphFuncCall) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 259.4 Tm (fName="fn" scopeId=1) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 248.4 Tm (dim=coding args=\(...\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 259.4 Tm (exec_in \(sig\), arg_0..N) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 248.4 Tm (\(data\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 259.4 Tm (exec_out \(sig\), return_out) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 248.4 Tm (\(data\)) Tj ET
+0.96 0.97 0.99 rg 46 212.4 503 29 re f
+0.5 w 0.8 0.84 0.88 RG 46 212.4 m 549 212.4 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 230.4 Tm (SendSignal) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 230.4 Tm (dim=coding targetWs="worker") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 219.4 Tm (portalId="p1" payload="") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 230.4 Tm (exec_in \(sig\), payload_in) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 219.4 Tm (\(data\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 230.4 Tm (exec_out \(sig\), return_out) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 219.4 Tm (\(data\)) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 172.4 m 549 172.4 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 201.4 Tm (GetSignal / EndSignal) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 201.4 Tm (portalId="p1" fromWs="main") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 190.4 Tm (\(auto-created in targetWs\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 201.4 Tm (EndSignal: exec_in, ret_in) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 201.4 Tm (GetSignal: exec_out,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 190.4 Tm (payload_out / EndSignal:) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 179.4 Tm (exec_out, return_out) Tj ET
+0.96 0.97 0.99 rg 46 143.4 503 29 re f
+0.5 w 0.8 0.84 0.88 RG 46 143.4 m 549 143.4 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 161.4 Tm (SendDimension) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 161.4 Tm (targetDim="gpu") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 150.4 Tm (portalId="d1" pinCount=1) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 161.4 Tm (in_0..N \(sig\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 161.4 Tm (out_0..N \(sig\)) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 103.4 m 549 103.4 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 132.4 Tm (GetDimension / EndDimension) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 132.4 Tm (portalId="d1") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 121.4 Tm (fromDim="coding") Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 175.75 110.4 Tm (targetDim="gpu" pinCount=1) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 132.4 Tm (EndDimension: in_0..N \(sig\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 132.4 Tm (in_0..N \(sig\) / out_0..N) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 427.25 121.4 Tm (\(sig\)) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 46 816 Tm (Flow++ AI Technical Reference) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 494 22 Tm (Page 5 of 9) Tj ET
+
+endstream
+endobj
+16 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 17 0 R >>
+endobj
+17 0 obj
+<< /Length 8467 >>
+stream
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 780 Tm (Strict Pin Type Invariant: exec_in / in_N reject connections whose source pin kind is not signal.) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 766.6 Tm (Non-signal pins must not drive execution edges.) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 752.2 m 549 752.2 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 721.2 Tm (4. Variable Scope, Priority, $var & !func Semantics) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 720.2 m 549 720.2 l S
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 697.2 Tm (1.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 697.2 Tm (Resolution Order:) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 684.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 684.2 Tm (Explicit priority comma list \(e.g., space="Struct1, LocalA"\): checks each named ManagerVariable /) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 671.2 Tm (struct instance left-to-right before falling back to scope scan.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 658.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 658.2 Tm (Numeric ScopeId: inspects spaces matching Space.ScopeId <= Caller.ScopeId from highest ScopeId down to) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 645.2 Tm (1, then Global \(ScopeId == 0\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 632.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 632.2 Tm (Wiring a LocalSpace \(space_out\) or UseStruct \(var_out\) into space_in binds that container directly) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 619.2 Tm (\(struct instance pointer semantics\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 606.2 Tm (2.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 606.2 Tm ($var Syntax \(inside C++ & OpenCL blocks\):) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 593.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 593.2 Tm ($x -> reads or assigns scalar/container x. Both read \(int k = $x;\) and write \($x = 12;\) use $ uniformly) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 580.2 Tm (\(% prefix is retired\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 567.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 567.2 Tm ($p1.hp -> accesses member hp of UseStruct instance p1.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 554.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 554.2 Tm ($mat\(r, c\) -> 2D matrix cell indexing in C++ / OpenCL C99.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 541.2 Tm (3.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 541.2 Tm (!func\(...\) Syntax: Invokes a custom function compiled in a CodeNode \(Custom ManagerBase\) or registered) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 528.2 Tm (in C++ module definitions.) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 516.2 m 549 516.2 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 485.2 Tm (5. Runtime Execution & app://func Protocol) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 484.2 m 549 484.2 l S
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 461.2 Tm (All backend actions use CEF custom scheme requests handled by QuerryHandler.h -> DataManager::Manage:) Tj ET
+0.12 0.16 0.23 rg 46 432.8 503 18 re f
+0.5 w 0.8 0.84 0.88 RG 46 432.8 m 549 432.8 l S
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 50 439.8 Tm (Query Call=) Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 217.67 439.8 Tm (Primary CMD= Actions) Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 385.33 439.8 Tm (Purpose) Tj ET
+0.96 0.97 0.99 rg 46 370.8 503 62 re f
+0.5 w 0.8 0.84 0.88 RG 46 370.8 m 549 370.8 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 421.8 Tm (ws) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 421.8 Tm (getState, setMode, createProject,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 410.8 Tm (openProject, deleteProject, scanMaster,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 399.8 Tm (save, load, readFlowFile,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 388.8 Tm (writeFlowFile, resetRuntime,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 377.8 Tm (pushContext, popContext) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 421.8 Tm (Workspace persistence, mode state,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 410.8 Tm (runtime context isolation \(SendSignal /) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 399.8 Tm (SendDimension\).) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 341.8 m 549 341.8 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 359.8 Tm (lvSpace) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 359.8 Tm (C \(Upsert=1\), S, SET_CELL, PUSH, D, G,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 348.8 Tm (G_JSON, K \(lock/unlock\), L \(list\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 359.8 Tm (Variable & container \(array, vector,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 348.8 Tm (matrix\) CRUD & live push/cell edits.) Tj ET
+0.96 0.97 0.99 rg 46 301.8 503 40 re f
+0.5 w 0.8 0.84 0.88 RG 46 301.8 m 549 301.8 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 330.8 Tm (struct) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 330.8 Tm (define, remove, use, list) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 330.8 Tm (Register Struct templates and) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 319.8 Tm (instantiate scoped struct copies) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 308.8 Tm (\(UseStruct\).) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 272.8 m 549 272.8 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 290.8 Tm (iFunc) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 290.8 Tm (\(Function Init\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 290.8 Tm (JIT-compile SmartFunction into) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 279.8 Tm (HandlerSmartFunction & ManagerBase.) Tj ET
+0.96 0.97 0.99 rg 46 232.8 503 40 re f
+0.5 w 0.8 0.84 0.88 RG 46 232.8 m 549 232.8 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 261.8 Tm (sFunc) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 261.8 Tm (\(Call SmartFunction\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 261.8 Tm (Execute compiled SmartFunction with) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 250.8 Tm (Scope=, LName=, priority, Struct, and) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 239.8 Tm (Para= args.) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 192.8 m 549 192.8 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 221.8 Tm (cNode) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 221.8 Tm (\(default=compile\), remove) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 221.8 Tm (Compile C++ module \(!fn\) into Custom) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 210.8 Tm (HandlerMasterFunction via) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 199.8 Tm (FlyClangJIT.dll / ClangCL.) Tj ET
+0.96 0.97 0.99 rg 46 141.8 503 51 re f
+0.5 w 0.8 0.84 0.88 RG 46 141.8 m 549 141.8 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 181.8 Tm (Func) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 181.8 Tm (\(Call Built-In / App Function\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 181.8 Tm (Lazily compiles AST-indexed header) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 170.8 Tm (functions \(Base.json\) via LLVM ORC JIT) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 159.8 Tm (on first execution, then invokes cached) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 148.8 Tm (symbol.) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 112.8 m 549 112.8 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 130.8 Tm (lineExec) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 130.8 Tm (\(default\)) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 130.8 Tm (Compile and execute inline C++ snippet) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 119.8 Tm (live \(return ...;\).) Tj ET
+0.96 0.97 0.99 rg 46 72.8 503 40 re f
+0.5 w 0.8 0.84 0.88 RG 46 72.8 m 549 72.8 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 101.8 Tm (gFunc) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 101.8 Tm (compile, run, remove) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 101.8 Tm (Compile serialized visual GraphFuncArea) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 90.8 Tm (subgraph to C++ DLL/JIT symbol and) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 79.8 Tm (execute in Global.) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 46 816 Tm (Flow++ AI Technical Reference) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 494 22 Tm (Page 6 of 9) Tj ET
+
+endstream
+endobj
+18 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 19 0 R >>
+endobj
+19 0 obj
+<< /Length 8149 >>
+stream
+0.5 w 0.8 0.84 0.88 RG 46 717 m 549 717 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 779 Tm (gpu) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 779 Tm (getDevices, selectDevice, setBuffer,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 768 Tm (getBuffer, setBufferCell, pushBuffer,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 757 Tm (removeBuffer, compileModule,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 746 Tm (compileSFunc, compileGraphFunc,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 735 Tm (runLine, runSFunc, runBuiltin, reset) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 779 Tm (OpenCL device selection, cl_mem buffer) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 768 Tm (management, C99 AST syntax checks) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 757 Tm (\(validateWithLibClangC99\), kernel) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 746 Tm (launch \(clEnqueueNDRangeKernel\), and) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 735 Tm (GpuMatMul auto-resizing via) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 724 Tm (resizeMatrixSlotPreservingData.) Tj ET
+0.96 0.97 0.99 rg 46 655 503 62 re f
+0.5 w 0.8 0.84 0.88 RG 46 655 m 549 655 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 706 Tm (proj) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 706 Tm (getAST, setConfig, scanDir,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 695 Tm (setIncGroup, delIncGroup,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 684 Tm (parseBuiltinLibsAST,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 673 Tm (registerBuiltinStep,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 662 Tm (unloadBuiltinHeader, resetBuiltinLibs) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 706 Tm (Project includes, $group macro) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 695 Tm (registry, and on-demand header AST) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 684 Tm (indexing.) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 615 m 549 615 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 644 Tm (build) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 644 Tm (compile) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 644 Tm (Receives C++ text generated by) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 633 Tm (flowToCppCompiler.js, invokes compiler) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 622 Tm (discovery, compiles & runs executable.) Tj ET
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 590 Tm (3-Phase Runtime Orchestration \(flowEngine.js\)) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 576 Tm (1.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 576 Tm (Walk reverse from End nodes over signal edges to confirm reachability from Start.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 563 Tm (2.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 563 Tm (Execute declare\(\) on non-signal initialization nodes \(Include, CreateVar, CreateArray/Vector/Matrix,) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 550 Tm (CodeNode, FuncInit, GraphFuncArea\) when dirty/modified \(compileGuard.js\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 537 Tm (3.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 537 Tm (Start cycle tokens \(runEpoch, cycleId, threadId\) at Start -> ThreadFork -> Merge / WaitIdle -> End.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 524 Tm (Errors trigger haltProgram\(\) and save checkpoints \(exact failing predecessor edges\) for Forward resume.) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 512 m 549 512 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 481 Tm (6. Standalone Flow-to-C++ Compiler Pipeline \(-O3\)) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 480 m 549 480 l S
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 457 Tm (Entrypoint: compileFlowBundleToCpp\({ definitions, graph, projectConfig, targetName }\) in) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 443.6 Tm (x64/Debug/appData/Frontend/js/flowToCppCompiler.js.) Tj ET
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 419.2 Tm (Emitted 5-Section C++ Output Order) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 405.2 Tm (1.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 405.2 Tm (// === 1. Total Includes ===: Standard headers \(<iostream>, <string>, <vector>, <cmath>, <sstream>,) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 392.2 Tm (<algorithm>, <thread>, <mutex>, <atomic>, <cassert>\) + Project Properties includes + @include groups +) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 379.2 Tm (@sfunc/@inline/@code includes + <conio.h> \(or POSIX termios getch\(\)\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 366.2 Tm (2.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 366.2 Tm (Type & Constexpr Definitions + Topological struct Declarations: Structs ordered so nested struct types) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 353.2 Tm (appear before enclosing structs, plus std::thread & module type declarations.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 340.2 Tm (3.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 340.2 Tm (// === 2. Globals & Locals \(LcNAME_VarName\) Declarations ===:) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 327.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 327.2 Tm (Global variable x -> Type x;) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 314.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 314.2 Tm (LocalSpace Local1 variable x -> Type LcLocal1_x;) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 301.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 301.2 Tm (CreateVector / CreateArray / CreateMatrix resolve recursive type_in chains \(preNodeById / inWireMapPre\)) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 288.2 Tm (to exact nested std::vector<...> types.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 275.2 Tm (4.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 275.2 Tm (// === 3. Function Forward Declarations \(no bodies\) ===: e.g., int hello\(\); emitted above int main\(\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 262.2 Tm (5.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 262.2 Tm (// === 4. Main Program ===: Initializes all declared globals/locals, traverses graph control flow from) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 249.2 Tm (Start \(threads, loops, branches, UseStruct member ops, CallFunc including <cassert> dimension checks on) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 236.2 Tm (MatMul/GpuMatMul + multiplication loops, goto __flow_end; on End, thread .join\(\), getch\(\); return 0;\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 223.2 Tm (6.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 223.2 Tm (// === 5. Function Definitions \(below int main\) ===: Full bodies for CodeNode, FuncInit, and) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 210.2 Tm (GraphFuncArea \(with AreaVar stack declarations emitted at function top\).) Tj ET
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 188.2 Tm (Backend Compilation \(StandaloneBuilder.h\)) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 174.2 Tm (1.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 174.2 Tm (build query writes <stem>.cpp into OutDir \(or <appDataDir>/Cache/Build\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 161.2 Tm (2.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 161.2 Tm (Discovers toolchains \(g++, clang++, cl.exe\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 148.2 Tm (3.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 148.2 Tm (Compiles with -std=c++20 -O3 \(or /std:c++20 /O2 /EHsc on MSVC\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 135.2 Tm (4.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 135.2 Tm (Launches <stem>.exe in a native console window.) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 123.2 m 549 123.2 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 92.2 Tm (7. Complete End-to-End Valid Example) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 91.2 m 549 91.2 l S
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 46 816 Tm (Flow++ AI Technical Reference) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 494 22 Tm (Page 7 of 9) Tj ET
+
+endstream
+endobj
+20 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 21 0 R >>
+endobj
+21 0 obj
+<< /Length 6011 >>
+stream
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 776 Tm (definitions.flow) Tj ET
+0.08 0.11 0.16 rg 46 656 503 116 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 760 Tm (@flow-meta type=definitions version=1 globalScope=1 dimension=coding) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 749.4 Tm () Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 738.8 Tm (@space Global scope=0) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 728.2 Tm (  @var a type=int val="4" locked=false) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 717.6 Tm (  @var b type=int val="5" locked=false) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 707 Tm (@end) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 696.4 Tm () Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 685.8 Tm (@sfunc AddInts group="" ret="int" scope=1 priority="" imports="" dim=coding) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 675.2 Tm (return $a + $b;) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 664.6 Tm (@end) Tj ET
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 631 Tm (graph.flow) Tj ET
+0.08 0.11 0.16 rg 46 362.6 503 264.4 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 615 Tm (@flow-meta type=graph version=1) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 604.4 Tm () Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 593.8 Tm (@node start_1 : Start -> \(thread_0:sig\)) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 583.2 Tm (@node varc_1 : CreateVar space="Global" varName="a" varType="int" val="4" -> \(var_out:int\)) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 572.6 Tm (@node varc_2 : CreateVar space="Global" varName="b" varType="int" val="5" -> \(var_out:int\)) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 562 Tm (@node sfunc_init_1 : FuncInit ref="AddInts" scope=1 dim=coding -> \(\)) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 551.4 Tm (@node sfunc_call_1 : FunctionCall fName="AddInts" space="Global" scopeId=1 codeNode="" dim=coding ) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 540.8 Tm (args=\(\) -> \(exec_out:sig, return_out:int\)) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 530.2 Tm (@node ifelse_1 : IfElse dim=coding op="==" valA="" valB="9" -> \(if_out:sig, else_out:sig\)) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 519.6 Tm (@node call_ok : CallFunc fName="Print" space="Global" codeNode="" dim=coding args=\("Passed"\) -> \(e) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 509 Tm (xec_out:sig, return_out:std::string\)) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 498.4 Tm (@node call_fail : CallFunc fName="Print" space="Global" codeNode="" dim=coding args=\("Failed"\) -> ) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 487.8 Tm (\(exec_out:sig, return_out:std::string\)) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 477.2 Tm (@node end_1 : End -> \(exec_out:sig\)) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 466.6 Tm () Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 456 Tm (@wires) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 445.4 Tm (start_1.thread_0 -> sfunc_call_1.exec_in) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 434.8 Tm (sfunc_call_1.exec_out -> ifelse_1.exec_in) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 424.2 Tm (sfunc_call_1.return_out -> ifelse_1.in_a) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 413.6 Tm (ifelse_1.if_out -> call_ok.exec_in) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 403 Tm (ifelse_1.else_out -> call_fail.exec_in) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 392.4 Tm (call_ok.exec_out -> end_1.exec_in) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 381.8 Tm (call_fail.exec_out -> end_1.exec_in) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 371.2 Tm (@end) Tj ET
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 337.6 Tm (layout.flow) Tj ET
+0.08 0.11 0.16 rg 46 196.4 503 137.2 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 321.6 Tm (@flow-meta type=layout version=1) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 311 Tm (@viewport panX=0 panY=0 zoom=1 globalScope=1) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 300.4 Tm () Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 289.8 Tm (@pos varc_1 x=120 y=40) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 279.2 Tm (@pos varc_2 x=120 y=190) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 268.6 Tm (@pos sfunc_init_1 x=120 y=340) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 258 Tm (@pos start_1 x=420 y=120) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 247.4 Tm (@pos sfunc_call_1 x=760 y=120) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 236.8 Tm (@pos ifelse_1 x=1120 y=120) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 226.2 Tm (@pos call_ok x=1480 y=40) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 215.6 Tm (@pos call_fail x=1480 y=220) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 205 Tm (@pos end_1 x=1840 y=120) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 181.4 m 549 181.4 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 150.4 Tm (8. AI Authoring Checklist & Hard Invariants) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 149.4 m 549 149.4 l S
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 126.4 Tm (1.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 126.4 Tm (Always maintain 3 files together \(definitions.flow, graph.flow, layout.flow\) -- orphan node IDs without) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 113.4 Tm (@pos default to \(0, 0\) overlapping on canvas.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 100.4 Tm (2.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 100.4 Tm (Every Coding workspace run via Start or standalone compiler MUST have Start connected along valid) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 87.4 Tm (signal edges \(sig -> sig\) to End. GPU workspaces \(dimension=gpu\) omit Start/End and use GetDimension ->) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 74.4 Tm (EndDimension or GpuDispatch.) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 46 816 Tm (Flow++ AI Technical Reference) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 494 22 Tm (Page 8 of 9) Tj ET
+
+endstream
+endobj
+22 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 23 0 R >>
+endobj
+23 0 obj
+<< /Length 1930 >>
+stream
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 780 Tm (3.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 780 Tm (Strict Signal Discipline: Never wire var_out or return_out into exec_in or in_N.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 767 Tm (4.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 767 Tm (Match CreateVar -> UseVar: Never emit UseVar for an undeclared variable unless a matching @var or) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 754 Tm (CreateVar exists in @space or graph.flow.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 741 Tm (5.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 741 Tm (Preserve @gfnode ID prefix: Nodes inside GraphFuncArea gfa_1 MUST be named gfa_1__<subId> inside) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 728 Tm (definitions.flow @graphfunc gfa_1, and @wires inside MUST use @gfwire __entry__.pin -> ... / ... ->) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 715 Tm (__end__.pin.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 702 Tm (6.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 702 Tm (Chained Containers: To type a container from another container/struct instance cleanly, emit) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 689 Tm (<srcId>.var_out -> <dstId>.type_in in @wires; do not bloat dropdown metadata.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 676 Tm (7.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 676 Tm (Matrix Operations: Use GpuMatMul\(storeMat, matA, matB\) with explicit @var / CreateMatrix definitions.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 663 Tm (At runtime, mismatched sizes auto-resize preserving data; standalone C++ validates dimensions via) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 650 Tm (<cassert> assert\(...\).) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 46 816 Tm (Flow++ AI Technical Reference) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 494 22 Tm (Page 9 of 9) Tj ET
+
+endstream
+endobj
+xref
+0 24
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000172 00000 n 
+0000000269 00000 n 
+0000000371 00000 n 
+0000000466 00000 n 
+0000000612 00000 n 
+0000006387 00000 n 
+0000006533 00000 n 
+0000011868 00000 n 
+0000012016 00000 n 
+0000016687 00000 n 
+0000016835 00000 n 
+0000033769 00000 n 
+0000033917 00000 n 
+0000044644 00000 n 
+0000044792 00000 n 
+0000053312 00000 n 
+0000053460 00000 n 
+0000061662 00000 n 
+0000061810 00000 n 
+0000067874 00000 n 
+0000068022 00000 n 
+trailer
+<< /Size 24 /Root 1 0 R >>
+startxref
+70005
+%%EOF

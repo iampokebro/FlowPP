@@ -1,0 +1,514 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [ 6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R ] /Count 6 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 6740 >>
+stream
+BT /F2 18 Tf 0.06 0.09 0.16 rg 1 0 0 1 46 774 Tm (Flow++ User Guide \(Beginner to Intermediate\)) Tj ET
+1.4 w 0.15 0.39 0.92 RG 46 772 m 549 772 l S
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 745 Tm (Visual C++ & OpenCL Node IDE -- Built for Fast Prototyping) Tj ET
+0.93 0.96 1 rg 46 714.1 503 20.5 re f
+0.23 0.51 0.96 rg 46 714.1 3 20.5 re f
+BT /F1 9.5 Tf 0.18 0.25 0.35 rg 1 0 0 1 56 722.6 Tm (Copyright \(c\) 2026 Himanshu Prem Singh Mahar \(IAMPOKEBRO\).) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 701.1 m 549 701.1 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 670.1 Tm (Table of Contents) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 669.1 m 549 669.1 l S
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 651.1 Tm (1.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 651.1 Tm (Getting Started & Modes) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 638.1 Tm (2.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 638.1 Tm (Workspace Layout & Navigation) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 625.1 Tm (3.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 625.1 Tm (Finding & Adding Nodes \(Search Palette\)) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 612.1 Tm (4.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 612.1 Tm (Wires, Pins & Execution Flow) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 599.1 Tm (5.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 599.1 Tm (Running, Pausing & Debugging Graphs) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 586.1 Tm (6.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 586.1 Tm (Variables, Spaces, Containers & Structs) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 573.1 Tm (7.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 573.1 Tm (Logic & Loops \(If / Else, For, While\)) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 560.1 Tm (8.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 560.1 Tm (Multi-Threading \(Thread Fork, Merge, Wait Idle\)) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 547.1 Tm (9.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 547.1 Tm (Writing C++ Code & Visual Graph Functions) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 534.1 Tm (10.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 534.1 Tm (Cross-Workspace Calls & GPU \(OpenCL\) Acceleration) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 521.1 Tm (11.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 521.1 Tm (Project Properties & Standalone .exe Compilation) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 508.1 Tm (12.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 508.1 Tm (Complete Keyboard Shortcuts Reference) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 496.1 m 549 496.1 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 465.1 Tm (1. Getting Started & Modes) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 464.1 m 549 464.1 l S
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 437.1 Tm (Launch Modes) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 423.1 Tm (Flow++ supports two workspace modes selectable from File:) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 402.7 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 402.7 Tm (Debug Mode: Opens the IDE immediately using a fast local disk cache so you can experiment without) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 389.7 Tm (picking project folders each launch. Toggle File -> Auto-Load Debug Cache to restore your cached graph) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 376.7 Tm (on startup.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 363.7 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 363.7 Tm (Release Mode: Opens the compact Project Launcher at startup \(similar to Godot / Inkscape\), displaying) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 350.7 Tm (your recent projects with:) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 337.7 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 337.7 Tm (+ New Project: Pick a parent folder and enter a project name. Flow++ creates a clean project folder) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 324.7 Tm (containing project metadata and a Space/ directory \(coding/ and gpu/\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 311.7 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 311.7 Tm (Open Project Folder...: Load an existing project folder directly from disk.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 298.7 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 298.7 Tm (Delete: Permanently deletes the selected project folder from disk after an "Are you sure?" confirmation) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 285.7 Tm (dialog.) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 273.7 m 549 273.7 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 242.7 Tm (2. Workspace Layout & Navigation) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 241.7 m 549 241.7 l S
+0.08 0.11 0.16 rg 46 91.5 503 137.2 re f
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 216.7 Tm (+-------------------------------------------------------------------------+) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 206.1 Tm (| Menu Bar \(File Edit Project\)   | [> Start] [>> Forward] [* Compile Run]  |) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 195.5 Tm (+-------------------------------------------------------------------------+) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 184.9 Tm (| Dimension: [Coding | GPU] | Scope: [S--] [1] [S++] | Tabs: [main] [+]   |) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 174.3 Tm (+-------------------+-----------------------------------------------------+) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 163.7 Tm (| Workspace         |                                                     |) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 153.1 Tm (| Explorer          |                 Infinite Node Canvas                |) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 142.5 Tm (|  - coding/main    |        \(Drag nodes, wire pins, zoom & pan\)          |) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 131.9 Tm (|  - ...            |                                                     |) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 121.3 Tm (+-------------------+-----------------------------------------------------+) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 110.7 Tm (| Docked Console Output \(Drag top border to resize, Hide / Show toggle\)   |) Tj ET
+BT /F3 8.2 Tf 0.89 0.91 0.95 rg 1 0 0 1 54 100.1 Tm (+-------------------------------------------------------------------------+) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 70.5 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 70.5 Tm (Top Center Controls:) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 46 816 Tm (Flow++ User Guide) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 494 22 Tm (Page 1 of 6) Tj ET
+
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 7207 >>
+stream
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 780 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 780 Tm (Start \(>\): Validates the graph from End to Start, initializes all setup nodes, and runs the graph from) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 767 Tm (every Start node.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 754 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 754 Tm (Forward \(>>\): If a multi-threaded run pauses on an error, fix the issue and press Forward to resume from) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 741 Tm (each thread's last completed checkpoint without re-running earlier nodes.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 728 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 728 Tm (Compile Run \(*\): Converts your project graph into standalone C++ \(-O3 optimized\) and builds and) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 715 Tm (launches a native executable.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 702 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 702 Tm (Dimension Switcher: Switch between Coding \(blue theme -- CPU C++\) and GPU \(emerald green theme -- OpenCL) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 689 Tm (parallel kernels\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 676 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 676 Tm (Scope \(S-- / S / S++\): Adjusts the global default ScopeId assigned to newly added functions, spaces,) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 663 Tm (and structs.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 650 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 650 Tm (Bottom Console Dock: Displays std::cout output, JIT diagnostics, OpenCL kernel feedback, and C++ build) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 637 Tm (messages inside the main window. Drag its top edge to resize or click the hide/show toggle.) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 625 m 549 625 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 594 Tm (3. Finding & Adding Nodes \(Search Palette\)) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 593 m 549 593 l S
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 570 Tm (Press Space anywhere on blank canvas \(or right-click / drop a dragged wire on empty canvas\) to open the) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 556.6 Tm (Search Palette.) Tj ET
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 532.2 Tm (Search Categories) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 518.2 Tm (Use <- / -> or click the section tabs to switch categories:) Tj ET
+0.12 0.16 0.23 rg 46 489.8 503 18 re f
+0.5 w 0.8 0.84 0.88 RG 46 489.8 m 549 489.8 l S
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 50 496.8 Tm (Category) Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 301.5 496.8 Tm (What Appears Here) Tj ET
+0.96 0.97 0.99 rg 46 449.8 503 40 re f
+0.5 w 0.8 0.84 0.88 RG 46 449.8 m 549 449.8 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 478.8 Tm (Main) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 478.8 Tm (Core flow control & containers \(If / Else, For Loop, While) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 467.8 Tm (Loop, Include, LocalSpace, Global\). Tip: Typing in Main) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 456.8 Tm (searches across every category and function globally.) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 409.8 m 549 409.8 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 438.8 Tm (Vars) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 438.8 Tm (Create Var, Use Var, Delete Var, Create Array, Create) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 427.8 Tm (Vector, Create Matrix, Push Back, Struct, GPU variable) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 416.8 Tm (nodes, and spaces.) Tj ET
+0.96 0.97 0.99 rg 46 391.8 503 18 re f
+0.5 w 0.8 0.84 0.88 RG 46 391.8 m 549 391.8 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 398.8 Tm (Thread) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 398.8 Tm (Thread Fork, Wait Idle, Merge.) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 362.8 m 549 362.8 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 380.8 Tm (Dimension) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 380.8 Tm (Send Signal \(between workshops\) and Send Dimension \(between) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 369.8 Tm (Coding and GPU\).) Tj ET
+0.96 0.97 0.99 rg 46 322.8 503 40 re f
+0.5 w 0.8 0.84 0.88 RG 46 322.8 m 549 322.8 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 351.8 Tm (Codes) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 351.8 Tm (Nodes where you author code or subgraphs: Function Init,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 340.8 Tm (Code Node, Inline Code, Graph Function \(plus GPU) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 329.8 Tm (equivalents in GPU view\).) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 282.8 m 549 282.8 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 311.8 Tm (Call) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 311.8 Tm (Nodes that call existing logic or instantiate templates:) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 300.8 Tm (Function Call, Graph Function Call, Use Struct, plus all) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 289.8 Tm (compiled functions & defined structs by name.) Tj ET
+0.96 0.97 0.99 rg 46 253.8 503 29 re f
+0.5 w 0.8 0.84 0.88 RG 46 253.8 m 549 253.8 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 271.8 Tm (App Function) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 271.8 Tm (C/C++ library functions indexed from Project Properties) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 260.8 Tm (headers \(plus OpenCL built-ins like GpuMatMul on GPU side\).) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 232.8 Tm (The top of Search also shows up to 3 recent nodes for quick reuse. Typo-tolerant fuzzy search shows) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 219.4 Tm (exact, ~Spell, and Related matches.) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 205 m 549 205 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 174 Tm (4. Wires, Pins & Execution Flow) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 173 m 549 173 l S
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 150 Tm (Flow++ uses two distinct pin shapes and colors:) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 129.6 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 129.6 Tm (Green Square Pins \(Sig\) -- Execution Signals: Control when nodes run and carry a cycle & thread token.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 116.6 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 116.6 Tm (exec_in \(left\) -> exec_out \(right\)) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 103.6 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 103.6 Tm (Start has a run signal output; End halts all active threads when reached.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 90.6 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 90.6 Tm (Safety rule: A node will refuse to run if its signal input is connected to a non-signal \(data/return\)) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 77.6 Tm (pin.) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 46 816 Tm (Flow++ User Guide) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 494 22 Tm (Page 2 of 6) Tj ET
+
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 7294 >>
+stream
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 780 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 780 Tm (Blue Circle Pins -- Data / Snapshots: Pass values, $var references, Space/Struct pointers, or Container) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 767 Tm (types \(var_out, return_out, in_a, in_b, arg_0..N, space_in, type_in\).) Tj ET
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 745 Tm (Smart Wiring Productivity) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 731 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 731 Tm (Wire Splice on Drop: Drag a compatible node directly onto an existing wire and drop it to automatically) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 718 Tm (splice the node inline \(hold Shift while dropping to skip splicing, or toggle in Edit -> Wire Splice on) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 705 Tm (Drop\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 692 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 692 Tm (Drag Wire to Empty Space: Drag a wire off any pin and release it on blank canvas to open Search --) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 679 Tm (selecting a node automatically wires it!) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 666 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 666 Tm (Keyboard Wiring: Press Shift + W/A/S/D to select an output pin, Alt + Arrow Keys to draw a wire with a) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 653 Tm (movable keyboard cursor, and release on an input pin \(or press Space mid-wire to cancel / delete\).) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 641 m 549 641 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 610 Tm (5. Running, Pausing & Debugging Graphs) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 609 m 549 609 l S
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 586 Tm (When you click Start, Flow++ runs three clean phases automatically:) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 565.6 Tm (1.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 565.6 Tm (Phase 1 -- Reverse Path Check: Walks backward along signal wires from End to Start to confirm your graph) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 552.6 Tm (has a valid execution route.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 539.6 Tm (2.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 539.6 Tm (Phase 2 -- Non-Signal Setup Pass: Automatically initializes standalone nodes without signal inputs) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 526.6 Tm (\(Include, Create Var, Create Array / Vector / Matrix, Code Node, Function Init, Graph Function\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 513.6 Tm (3.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 513.6 Tm (Phase 3 -- Execution & Checkpointing: Fires Start signal\(s\). If any node fails mid-run, execution halts) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 500.6 Tm (cleanly, highlights the error node, checkpoints every active thread's last working edge, and lets you) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 487.6 Tm (resume via Forward after fixing the problem.) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 475.6 m 549 475.6 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 444.6 Tm (6. Variables, Spaces, Containers & Structs) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 443.6 m 549 443.6 l S
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 416.6 Tm (Variable Lifecycle & Safety) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 402.6 Tm (Flow++ separates creating and updating variables to avoid silent bugs:) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 387.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 387.2 Tm (Create Var: Setup node \(no signal pins\). Declares a typed variable \(int, float, double, string, char,) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 374.2 Tm (bool, array, vector, matrix, or a defined Struct\) inside Global or a named LocalSpace.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 361.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 361.2 Tm (Use Var: Mid-flow signal node. Updates or reads an existing variable \(errors if it does not exist yet\).) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 348.2 Tm (Connect a snapshot pin to var_in or type a literal value.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 335.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 335.2 Tm (Delete Var: Mid-flow signal node that deletes a variable from its space.) Tj ET
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 313.2 Tm (Spaces, ScopeId & Priority) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 299.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 299.2 Tm (Global is shared across the Coding workspace.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 286.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 286.2 Tm (LocalSpace isolates variables inside a named scope \(wire its Addr output to space_in, or type its) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 273.2 Tm (name\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 260.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 260.2 Tm (Scope Safety \(S:number\): A node with ScopeId = 2 can inspect scopes up to 2, prioritizing the highest) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 247.2 Tm (allowed scope down to 1, unless you provide an explicit Space / Struct priority list \(e.g. LocalA,) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 234.2 Tm (LocalB\). If you lock a variable in a space card, writes from outside are blocked safely.) Tj ET
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 212.2 Tm (Arrays, Vectors, Matrices & Instance Type Chaining) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 198.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 198.2 Tm (Create Array / Create Vector / Create Matrix:) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 185.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 185.2 Tm (Vectors support dynamic growth via the Push Back node anywhere in the flow.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 172.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 172.2 Tm (Matrices render an interactive 2D Heatmap Grid: edit cells inline, use quick fill buttons \(0, I, 1..N,) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 159.2 Tm (Rnd\), drag to pan large grids without scrollbars, or click [+] for an expanded modal view.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 146.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 146.2 Tm (type_in Pin \(Instance Type Chaining\):) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 133.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 133.2 Tm (Next to the element type field on Create Array, Create Vector, and Create Matrix sits a type_in data) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 120.2 Tm (pin.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 107.2 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 107.2 Tm (Instead of picking nested combinations manually from a long menu, simply wire another container's) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 94.2 Tm (output \(Vector -> type_in, or Use Struct -> type_in\)!) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 46 816 Tm (Flow++ User Guide) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 494 22 Tm (Page 3 of 6) Tj ET
+
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 13 0 R >>
+endobj
+13 0 obj
+<< /Length 6906 >>
+stream
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 780 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 780 Tm (Example: Creating a Vector<int> and wiring its Vec pin into a second Create Vector's type_in pin) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 767 Tm (automatically configures the second vector as vector<vector<int>>. Chaining a third creates 3D nested) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 754 Tm (vectors!) Tj ET
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 732 Tm (Structs \(Struct & Use Struct\)) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 718 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 718 Tm (Struct: A pure template node \(no signal pins, no Compile button\). Add named typed fields using + Field.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 705 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 705 Tm (Use Struct: Instantiates a named copy of a Parent Struct \(e.g. p1 from Player\) inside a host space.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 692 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 692 Tm (Access fields in C++ nodes with dot syntax: $p1.hp = 100; or return $p1.speed;.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 679 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 679 Tm (Pass a Use Struct output pin \(Struct\) directly into Function Call space_in to execute a function using) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 666 Tm (that struct instance as its local space!) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 654 m 549 654 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 623 Tm (7. Logic & Loops \(If / Else, For, While\)) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 622 m 549 622 l S
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 599 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 599 Tm (If / Else: Evaluated only when triggered by its Exec signal pin. Supports ==, !=, <, >, <=, >=, &&, ||.) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 586 Tm (Wire its If or Else outputs \(chain multiple If / Else nodes off Else for else if\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 573 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 573 Tm (For Loop: Loops a variable \(i\) from Start while condition holds with Step, emitting Body sequentially) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 560 Tm (per iteration, then Done.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 547 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 547 Tm (While Loop: Re-evaluates $vars and connected data pins on every step, emitting Body while true \(guarded) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 534 Tm (by MaxIter\), then Done.) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 522 m 549 522 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 491 Tm (8. Multi-Threading \(Thread Fork, Merge, Wait Idle\)) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 490 m 549 490 l S
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 467 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 467 Tm (Thread Fork: Takes 1 incoming signal and launches N parallel lanes \(thread_0 ... thread_N-1\) under the) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 454 Tm (same cycle ID so graphs are portable regardless of CPU core count.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 441 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 441 Tm (Merge: Combines 2..32 incoming signal pins into 1 outgoing signal \(All barrier waits for all wired) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 428 Tm (branches; Any forwards on the first signal to arrive\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 415 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 415 Tm (Wait Idle: Waits asynchronously until all currently running worker nodes finish \(without blocking) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 402 Tm (worker threads\), then triggers the next step.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 389 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 389 Tm (End: Stops the active cycle and halts all parallel branches cleanly.) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 377 m 549 377 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 346 Tm (9. Writing C++ Code & Visual Graph Functions) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 345 m 549 345 l S
+0.12 0.16 0.23 rg 46 314 503 18 re f
+0.5 w 0.8 0.84 0.88 RG 46 314 m 549 314 l S
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 50 321 Tm (Node) Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 217.67 321 Tm (Best Use Case) Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 385.33 321 Tm (Key Features) Tj ET
+0.96 0.97 0.99 rg 46 274 503 40 re f
+0.5 w 0.8 0.84 0.88 RG 46 274 m 549 274 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 303 Tm (Include) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 303 Tm (Header groups) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 303 Tm (Store headers like cmath, vector under) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 292 Tm (a name \(e.g. mathgrp\) and import them) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 281 Tm (in other nodes using $mathgrp.) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 223 m 549 223 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 263 Tm (Function Init) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 263 Tm (Reusable C++ function) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 263 Tm (Define FName, FGroup, RType, Import,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 252 Tm (optional Priority, and C++ body using) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 241 Tm ($var access and plain return ...;.) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 230 Tm (Compiled live via JIT.) Tj ET
+0.96 0.97 0.99 rg 46 161 503 62 re f
+0.5 w 0.8 0.84 0.88 RG 46 161 m 549 161 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 212 Tm (Code Node) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 212 Tm (Multi-function C++ module) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 212 Tm (Full C++ with #include, constexpr,) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 201 Tm (classes/structs, and functions. Click) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 190 Tm (Compile \(or double-click title bar to) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 179 Tm (rename\). Call functions anywhere via) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 168 Tm (!funcName\(args\) or Function Call.) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 132 m 549 132 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 150 Tm (Inline Code) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 150 Tm (Live notebook snippet) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 150 Tm (Signal-driven C++ block supporting) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 139 Tm ($var, !func\(\), space_in, and return.) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 46 816 Tm (Flow++ User Guide) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 494 22 Tm (Page 4 of 6) Tj ET
+
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 15 0 R >>
+endobj
+15 0 obj
+<< /Length 6776 >>
+stream
+0.96 0.97 0.99 rg 46 706 503 84 re f
+0.5 w 0.8 0.84 0.88 RG 46 706 m 549 706 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 779 Tm (Graph Function) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 217.67 779 Tm (Visual subgraph function) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 779 Tm (A resizable area containing Entry) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 768 Tm (\(parameters\) and End \(return values\).) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 757 Tm (Drop nodes or press Enter while) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 746 Tm (selected to add nodes inside, use Area) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 735 Tm (Local Var for stack locals, click) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 724 Tm (Compile, and invoke via Graph Function) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 385.33 713 Tm (Call.) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 685 Tm (All code editors support Alt + F \(fullscreen IDE mode\) and Ctrl + F \(in-editor Find & Replace\).) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 670.6 m 549 670.6 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 639.6 Tm (10. Cross-Workspace Calls & GPU \(OpenCL\) Acceleration) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 638.6 m 549 638.6 l S
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 611.6 Tm (Multi-Workspace & Portals) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 597.6 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 597.6 Tm (Use File -> New Workshop or the + tab button to organize large programs across tabs inside the) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 584.6 Tm (Workspace Explorer.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 571.6 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 571.6 Tm (Send Signal: Creates a paired Get Signal and End Signal in another Coding workspace, transfers) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 558.6 Tm (execution there, and returns the result automatically.) Tj ET
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 536.6 Tm (GPU Dimension \(OpenCL\)) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 522.6 Tm (Switch the top bar to GPU \(green theme\) and choose any available OpenCL CPU/GPU device from the device) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 509.2 Tm (picker:) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 493.8 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 493.8 Tm (GPU Create Var / GPU Create Array / GPU Create Vector / GPU Create Matrix / GPU Buffer: Live in shared) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 480.8 Tm (GPU memory and are accessible from both GPU kernels and Coding nodes.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 467.8 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 467.8 Tm (Send Dimension: Bridges a Coding main workspace to the GPU main workspace \(Get Dimension / End) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 454.8 Tm (Dimension auto-paired\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 441.8 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 441.8 Tm (GPU Dispatch Grid: Launches downstream GPU nodes across N OpenCL work-items \(get_global_id\(0\)\).) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 428.8 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 428.8 Tm (GpuMatMul & Reduced GPU Matrix Ops: Available in App Function \(e.g. GpuMatMul\(store, matA, matB\)\).) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 415.8 Tm (Automatically casts CPU matrices to OpenCL buffers when referenced and auto-resizes mismatched matrices) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 402.8 Tm (cleanly during runtime instead of crashing.) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 390.8 m 549 390.8 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 359.8 Tm (11. Project Properties & Standalone .exe Compilation) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 358.8 m 549 358.8 l S
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 331.8 Tm (Project Properties \(Project -> Properties\)) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 317.8 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 317.8 Tm (SmartFunction Includes: Add headers or scan an entire project directory for .h / .a files.) Tj ET
+BT /F2 9.6 Tf 0.15 0.39 0.92 rg 1 0 0 1 50 304.8 Tm (*) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 304.8 Tm (Built-In Libraries \(App Function\): Add headers like cmath. Flow++ parses their AST via libclang into) Tj ET
+BT /F1 9.6 Tf 0.12 0.16 0.23 rg 1 0 0 1 64 291.8 Tm (Base.json and only JIT-compiles individual library functions on first execution.) Tj ET
+BT /F2 10.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 269.8 Tm (Standalone Build \(* Compile Run\)) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 255.8 Tm (Clicking Compile Run translates your active graph into a clean standalone C++20 file \(#includes, Globals) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 242.4 Tm (& Lc<Space>_<Var> locals, forward declarations, int main\(\) with getch\(\) pause, function bodies below,) Tj ET
+BT /F1 9.8 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 229 Tm (plus <cassert> matrix dimension guards\) and compiles it with -O3 optimization into a native executable.) Tj ET
+0.7 w 0.82 0.86 0.91 RG 46 214.6 m 549 214.6 l S
+BT /F2 13 Tf 0.09 0.24 0.58 rg 1 0 0 1 46 183.6 Tm (12. Complete Keyboard Shortcuts Reference) Tj ET
+0.6 w 0.85 0.89 0.94 RG 46 182.6 m 549 182.6 l S
+0.12 0.16 0.23 rg 46 151.6 503 18 re f
+0.5 w 0.8 0.84 0.88 RG 46 151.6 m 549 151.6 l S
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 50 158.6 Tm (Shortcut) Tj ET
+BT /F2 8.3 Tf 0.98 0.99 1 rg 1 0 0 1 301.5 158.6 Tm (Action) Tj ET
+0.96 0.97 0.99 rg 46 133.6 503 18 re f
+0.5 w 0.8 0.84 0.88 RG 46 133.6 m 549 133.6 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 140.6 Tm (Space) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 140.6 Tm (Open Search Palette \(or delete active/selected wire\)) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 104.6 m 549 104.6 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 122.6 Tm (Arrow Keys) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 122.6 Tm (Snap selection to nearest node along that axis \(centers) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 111.6 Tm (view\)) Tj ET
+0.96 0.97 0.99 rg 46 86.6 503 18 re f
+0.5 w 0.8 0.84 0.88 RG 46 86.6 m 549 86.6 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 93.6 Tm (Ctrl + W / A / S / D) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 93.6 Tm (Pan canvas camera smoothly) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 68.6 m 549 68.6 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 75.6 Tm (Ctrl + Arrow Keys) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 75.6 Tm (Move selected node cleanly) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 46 816 Tm (Flow++ User Guide) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 494 22 Tm (Page 5 of 6) Tj ET
+
+endstream
+endobj
+16 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 17 0 R >>
+endobj
+17 0 obj
+<< /Length 3075 >>
+stream
+0.96 0.97 0.99 rg 46 772 503 18 re f
+0.5 w 0.8 0.84 0.88 RG 46 772 m 549 772 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 779 Tm (Shift + Arrow Keys) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 779 Tm (Navigate between input fields inside selected node) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 732 m 549 732 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 761 Tm (Enter) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 761 Tm (Focus first input, step to next input, or open Search after) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 750 Tm (last input \(when a Graph Function Area is selected, inserts) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 739 Tm (node inside it\)) Tj ET
+0.96 0.97 0.99 rg 46 714 503 18 re f
+0.5 w 0.8 0.84 0.88 RG 46 714 m 549 714 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 721 Tm (Shift + W / A / S / D) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 721 Tm (Cycle active output pin on selected node) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 696 m 549 696 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 703 Tm (Alt + W / A / S / D) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 703 Tm (Cycle existing wires on active output pin) Tj ET
+0.96 0.97 0.99 rg 46 667 503 29 re f
+0.5 w 0.8 0.84 0.88 RG 46 667 m 549 667 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 685 Tm (Alt + Arrow Keys) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 685 Tm (Start or detach a wire using keyboard cursor; snap onto) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 674 Tm (input pins) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 649 m 549 649 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 656 Tm (Ctrl + Space) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 656 Tm (Delete selected node and all connected wires) Tj ET
+0.96 0.97 0.99 rg 46 631 503 18 re f
+0.5 w 0.8 0.84 0.88 RG 46 631 m 549 631 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 638 Tm (Escape) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 638 Tm (Exit input focus / cancel keyboard wire) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 613 m 549 613 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 620 Tm (Ctrl + Shift + S) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 620 Tm (Save current workshop) Tj ET
+0.96 0.97 0.99 rg 46 595 503 18 re f
+0.5 w 0.8 0.84 0.88 RG 46 595 m 549 595 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 602 Tm (Ctrl + O) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 602 Tm (Open project / workshop) Tj ET
+0.5 w 0.8 0.84 0.88 RG 46 577 m 549 577 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 584 Tm (Alt + F / Ctrl + F) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 584 Tm (Toggle code node Fullscreen / Find inside editor) Tj ET
+0.96 0.97 0.99 rg 46 559 503 18 re f
+0.5 w 0.8 0.84 0.88 RG 46 559 m 549 559 l S
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 50 566 Tm (Ctrl + = / Ctrl + - / Ctrl + 0) Tj ET
+BT /F1 8.3 Tf 0.12 0.16 0.23 rg 1 0 0 1 301.5 566 Tm (Zoom in / Zoom out / Reset zoom) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 46 816 Tm (Flow++ User Guide) Tj ET
+BT /F1 7.8 Tf 0.45 0.52 0.62 rg 1 0 0 1 494 22 Tm (Page 6 of 6) Tj ET
+
+endstream
+endobj
+xref
+0 18
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000151 00000 n 
+0000000248 00000 n 
+0000000350 00000 n 
+0000000445 00000 n 
+0000000591 00000 n 
+0000007383 00000 n 
+0000007529 00000 n 
+0000014788 00000 n 
+0000014936 00000 n 
+0000022283 00000 n 
+0000022431 00000 n 
+0000029390 00000 n 
+0000029538 00000 n 
+0000036367 00000 n 
+0000036515 00000 n 
+trailer
+<< /Size 18 /Root 1 0 R >>
+startxref
+39643
+%%EOF
