@@ -45,7 +45,13 @@ inline std::string cpath = std::filesystem::current_path().generic_string();
 inline std::vector<std::string> APath = 
     { "\"" + resolveManagerVariableHeaderPath() + "\"",
         "<cstring>",
-        "<cstdint>"
+        "<cstdint>",
+        "<iostream>",
+        "<sstream>",
+        "<string>",
+        "<vector>",
+        "<cmath>",
+        "<algorithm>"
     };
 
 using BangExpandHook = bool(*)(

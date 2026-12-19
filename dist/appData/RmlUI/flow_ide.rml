@@ -1,0 +1,401 @@
+<rml>
+<head>
+    <title>Flow++ — GPU RmlUi IDE</title>
+    <link type="text/rcss" href="flow_ide.rcss" />
+</head>
+<body>
+<div class="app-root" id="appRoot">
+    <!-- Top Ribbon & Menubar (aligned with Frontend/index.html) -->
+    <div class="topbar" id="topMenubar">
+        <div class="topbar-left">
+            <div class="brand-wrap">
+                <img src="icon.png" class="brand-icon" />
+                <span class="brand-title">FLOW<span class="brand-accent">++</span></span>
+            </div>
+
+            <div class="menubar">
+                <div class="menu-wrap">
+                    <button class="menu-trigger" id="menuTrigFile">File</button>
+                    <div class="menu-dropdown hidden" id="menuDropFile">
+                        <button class="menu-item" id="miFileNew">New Workshop (Ctrl+N)</button>
+                        <button class="menu-item" id="miFileSave">Save Workshop (Ctrl+S)</button>
+                        <button class="menu-item" id="miFileSaveAll">Save All Tabs</button>
+                        <div class="menu-sep"></div>
+                        <button class="menu-item" id="miFileNewProj">+ New Project Folder...</button>
+                        <button class="menu-item" id="miFileOpenProj">Open Project Folder (Ctrl+O)</button>
+                        <button class="menu-item" id="miFileLauncher">Open Launcher</button>
+                        <div class="menu-sep"></div>
+                        <button class="menu-item" id="miFileCloseTab">Close Active Tab</button>
+                        <button class="menu-item" id="miFileExit">Exit Flow++</button>
+                    </div>
+                </div>
+                <div class="menu-wrap">
+                    <button class="menu-trigger" id="menuTrigEdit">Edit</button>
+                    <div class="menu-dropdown hidden" id="menuDropEdit">
+                        <button class="menu-item" id="miEditSearch">Search Nodes (Space)</button>
+                        <button class="menu-item" id="miEditDelSelected">Delete Selected (Del)</button>
+                        <button class="menu-item" id="miEditToggleSplice">Wire Splice on Drop: ON</button>
+                        <div class="menu-sep"></div>
+                        <button class="menu-item" id="miEditAutoLayout">Auto-Layout Canvas</button>
+                        <button class="menu-item" id="miEditResetZoom">Reset Zoom (Ctrl+0)</button>
+                    </div>
+                </div>
+                <div class="menu-wrap">
+                    <button class="menu-trigger" id="menuTrigProj">Project</button>
+                    <div class="menu-dropdown hidden" id="menuDropProj">
+                        <button class="menu-item" id="miProjProps">Properties... (Runtime &amp; Libs)</button>
+                        <button class="menu-item" id="miProjSurgical">Surgical Run (From Selected)</button>
+                        <button class="menu-item" id="miProjValidate">Validate Graph (.flow Linter)</button>
+                        <button class="menu-item" id="miProjViewCpp">View Generated C++20 / OpenCL</button>
+                        <button class="menu-item" id="miProjViewFlow">Inspect .flow Files</button>
+                        <button class="menu-item" id="miProjAiHelper">AI Code &amp; Graph Helper... (Ctrl+Shift+A)</button>
+                        <button class="menu-item" id="miProjHealth">Toolchain Health Check</button>
+                        <div class="menu-sep"></div>
+                        <button class="menu-item" id="miProjReloadLibs">Reload Built-in AST Libs</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="scope-pill">
+                <span class="scope-lbl">Scope</span>
+                <button class="scope-step-btn" id="btnScopeDec">-</button>
+                <span class="scope-val" id="globalScopeVal">1</span>
+                <button class="scope-step-btn" id="btnScopeInc">+</button>
+            </div>
+
+            <button class="pill is-debug" id="btnModeToggle">DEBUG</button>
+
+            <div class="dim-switcher">
+                <button class="dim-btn active-coding" id="btnDimCoding">Coding</button>
+                <button class="dim-btn" id="btnDimGpu">GPU</button>
+            </div>
+
+            <button class="gpu-dev-pill hidden" id="btnGpuDevice">OpenCL: Auto</button>
+        </div>
+
+        <div class="topbar-right">
+            <span class="canvas-hint" id="canvasStatus">Drag space to pan • Wheel zoom • Space add</span>
+            <button class="tb-btn" id="btnSaveWorkshop">Save</button>
+            <button class="tb-btn" id="btnHealth">Health</button>
+            <span class="perf-pill" id="gpuPerfLabel">GPU -- FPS | -- Hz</span>
+        </div>
+    </div>
+
+    <!-- Workspace Tab Bar -->
+    <div class="tabbar">
+        <button class="ws-bar-btn active" id="btnToggleExplorer">Workspaces</button>
+        <div class="tabs-strip" id="tabsStrip"></div>
+        <button class="ws-add-btn" id="btnNewWorkspaceTab">+</button>
+        <button class="ws-bar-btn" id="btnAutoLayout">Layout</button>
+        <button class="ws-bar-btn" id="btnLintGraph">Lint</button>
+        <button class="ws-bar-btn" id="btnViewCpp">C++</button>
+        <button class="ws-bar-btn" id="btnViewFlow">.flow</button>
+        <button class="ws-bar-btn" id="btnAiHelper" style="color: #38bdf8; border-color: #0284c7;">AI Helper</button>
+        <span class="pill" id="activePathLabel">Space/coding/main</span>
+    </div>
+
+    <!-- Main IDE Body -->
+    <div class="ide-body">
+        <div class="explorer-pane" id="explorerPane">
+            <div class="pane-hdr">
+                <span>WORKSPACES EXPLORER</span>
+                <button class="scope-step-btn" id="btnExpNewWs">+</button>
+            </div>
+            <div class="explorer-list" id="explorerList"></div>
+        </div>
+
+        <div class="center-col">
+            <div class="canvas-row">
+                <div class="canvas-stage">
+                    <flowcanvas id="nodeCanvas"></flowcanvas>
+                    <textarea class="inline-node-editor hidden" id="inlineCanvasCode"></textarea>
+                    <input type="text" class="inline-node-field hidden" id="inlineNodeField" />
+
+                    <div class="run-dock">
+                        <button class="dock-btn dock-run" id="btnRunStart">Run</button>
+                        <button class="dock-btn dock-surgical" id="btnRunSurgical">Surgical</button>
+                        <button class="dock-btn dock-forward" id="btnRunForward">Forward</button>
+                        <button class="dock-btn dock-compile" id="btnRunCompile">Compile</button>
+                        <div class="dock-sep"></div>
+                        <button class="dock-btn dock-add" id="btnAddNode">+ Node</button>
+                    </div>
+
+                    <div class="zoom-dock">
+                        <button class="scope-step-btn" id="btnZoomOut">-</button>
+                        <span class="scope-val" id="statusZoom">100%</span>
+                        <button class="scope-step-btn" id="btnZoomIn">+</button>
+                        <button class="scope-step-btn" id="btnZoomReset" style="margin-left: 4dp;">Reset</button>
+                    </div>
+
+                    <button class="console-show-btn hidden" id="btnShowConsole">Show Console</button>
+                </div>
+
+                <!-- Right Node Quick Inspector -->
+                <div class="inspector-pane" id="inspectorPane">
+                    <div class="pane-hdr"><span>NODE INSPECTOR</span></div>
+                    <div id="inspEmptyMsg">Select a node on canvas to inspect. Click code inside a node to edit inline, or click expand/double-click for Full IDE. Right/Middle-drag pans canvas.</div>
+                    <div id="inspFields" style="display: none;">
+                        <div class="insp-label">Node ID / Kind</div>
+                        <div id="inspTitle" style="font-weight: bold; color: #38bdf8;"></div>
+                        <div class="insp-label">Data Type / Target Struct or Func</div>
+                        <div class="insp-type-row">
+                            <input type="text" class="insp-input" id="inspType" />
+                            <button class="tb-btn" id="btnPickInspType" style="margin-right: 0;">Search</button>
+                        </div>
+                        <div class="insp-label">Attr 1 (varName / fName / name)</div>
+                        <input type="text" class="insp-input" id="inspKey1" />
+                        <div class="insp-label">Value / Args</div>
+                        <input type="text" class="insp-input" id="inspVal" />
+                        <div class="insp-label">Space / Dimension</div>
+                        <input type="text" class="insp-input" id="inspSpace" />
+                        <div class="insp-member-box hidden" id="inspMemberPreview"></div>
+                        <div class="insp-label">Code Body (if Code/sFunc/Inline)</div>
+                        <textarea class="insp-textarea" id="inspCode"></textarea>
+                        <div style="margin-top: 8dp; display: flex; flex-direction: row;">
+                            <button class="tb-btn primary" id="btnApplyNodeEdit">Apply</button>
+                            <button class="tb-btn" id="btnOpenNodeModal">Editor...</button>
+                            <button class="tb-btn" id="btnDeleteNode" style="color: #fca5a5;">Delete</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Split Collapsible & Liftable Console Dock -->
+            <div class="console-dock" id="consoleDock">
+                <div class="console-splitter" id="consoleSplitter"></div>
+                <div class="console-hdr">
+                    <span style="font-weight: bold; font-size: 11dp; color: #94a3b8;">OUTPUT CONSOLES (Ctrl+`)</span>
+                    <div style="display: flex; flex-direction: row;">
+                        <button class="tb-btn" id="btnLiftConsole">Lift</button>
+                        <button class="tb-btn" id="btnHideConsole">Hide</button>
+                    </div>
+                </div>
+                <div class="console-split-row">
+                    <div class="console-half console-half-left">
+                        <div class="console-subhdr">
+                            <span class="console-sub-title is-ctrl">CONTROL OUTPUT</span>
+                            <button class="scope-step-btn" id="btnClearControl">Clear</button>
+                        </div>
+                        <div class="console-body" id="controlConsoleBody"></div>
+                    </div>
+                    <div class="console-half">
+                        <div class="console-subhdr">
+                            <span class="console-sub-title is-tool">TOOLCHAIN OUTPUT</span>
+                            <button class="scope-step-btn" id="btnClearToolchain">Clear</button>
+                        </div>
+                        <div class="console-body" id="toolchainConsoleBody"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 7-Tab Spacebar Search Palette Overlay -->
+    <div class="overlay hidden" id="paletteOverlay">
+        <div class="search-card">
+            <div class="modal-hdr">
+                <span class="modal-title" id="searchModalTitle">Search Nodes (Space)</span>
+                <button class="tb-btn" id="btnClosePalette">Close (Esc)</button>
+            </div>
+            <div class="search-top-row">
+                <input type="text" class="search-input" id="searchInput" />
+                <span class="pill">Left/Right: Tab • Enter: Add</span>
+            </div>
+            <div class="search-tabs" id="searchTabsBar">
+                <button class="search-tab-btn active" data-sec="main">Main</button>
+                <button class="search-tab-btn" data-sec="vars">Vars</button>
+                <button class="search-tab-btn" data-sec="thread">Thread</button>
+                <button class="search-tab-btn" data-sec="dimension">Dimension</button>
+                <button class="search-tab-btn" data-sec="codes">Codes</button>
+                <button class="search-tab-btn" data-sec="call">Call</button>
+                <button class="search-tab-btn" data-sec="app">App Function</button>
+            </div>
+            <div class="search-results" id="searchResults"></div>
+        </div>
+    </div>
+
+    <!-- Node Code / Props Editor Modal (Double-Click Node) -->
+    <div class="overlay hidden" id="nodeEditorOverlay">
+        <div class="editor-modal-card">
+            <div class="modal-hdr">
+                <div class="editor-title-group">
+                    <span class="modal-title" id="neTitle">Edit Node</span>
+                    <span class="editor-badge" id="neKindBadge">CodeNode</span>
+                    <span class="editor-lang-badge" id="neLangBadge">C++23</span>
+                    <span class="editor-timer-pill" id="neTimerBadge">Ready</span>
+                </div>
+                <button class="tb-btn" id="btnCloseNodeEditor">Cancel (Esc)</button>
+            </div>
+
+            <div class="editor-meta-row">
+                <div class="editor-meta-col">
+                    <div class="insp-label" style="margin-top: 0;">Data Type / Ret Type</div>
+                    <div class="insp-type-row">
+                        <input type="text" class="insp-input" id="neType" />
+                        <button class="tb-btn" id="btnPickNeType" style="margin-right: 0;">Search</button>
+                    </div>
+                </div>
+                <div class="editor-meta-col">
+                    <div class="insp-label" style="margin-top: 0;">Identifier (Name / Func / Var)</div>
+                    <input type="text" class="insp-input" id="neKey1" />
+                </div>
+                <div class="editor-meta-col editor-meta-col-last">
+                    <div class="insp-label" style="margin-top: 0;">Value / Args / Signature</div>
+                    <input type="text" class="insp-input" id="neVal" />
+                </div>
+            </div>
+
+            <div class="editor-surface-hdr">
+                <div class="editor-surface-left">
+                    <span class="editor-file-pill" id="neFileBadge">node_source.cpp</span>
+                    <span class="editor-stats-txt" id="neStats">1 line • 0 chars</span>
+                </div>
+                <div class="editor-snip-bar">
+                    <button class="snip-btn" id="btnSnipLoop">+ For</button>
+                    <button class="snip-btn" id="btnSnipPrint">+ Print</button>
+                    <button class="snip-btn" id="btnSnipRet">+ Return</button>
+                    <button class="snip-btn" id="btnSnipBang">+ !fn()</button>
+                    <button class="snip-btn" id="btnSnipFormat">Format</button>
+                </div>
+            </div>
+
+            <div class="editor-code-well">
+                <div class="editor-gutter" id="neLineGutter">1</div>
+                <textarea class="editor-textarea" id="neCode"></textarea>
+                <div class="editor-intel-pane">
+                    <div class="editor-intel-hdr">
+                        <span class="editor-intel-title">SUGGESTIONS</span>
+                        <span class="editor-token-pill" id="neCursorToken">all</span>
+                    </div>
+                    <div class="editor-intel-list" id="neSuggestList"></div>
+                </div>
+            </div>
+
+            <div class="editor-footer">
+                <span class="editor-shortcut-hint">Ctrl+Space: Complete • Tab: Indent/Accept • Ctrl+Enter / Ctrl+S: Apply</span>
+                <div class="editor-footer-actions">
+                    <button class="tb-btn exec-node-btn" id="btnEditorExecNode">Compile / Run</button>
+                    <button class="tb-btn" id="btnCancelNodeEditor">Cancel</button>
+                    <button class="tb-btn primary" id="btnApplyNodeEditor">Save &amp; Apply</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- C++ / .flow / Health Preview Modal -->
+    <div class="overlay hidden" id="codeModalOverlay">
+        <div class="modal-card">
+            <div class="modal-hdr">
+                <span class="modal-title" id="codeModalTitle">Generated C++20 Preview</span>
+                <button class="tb-btn" id="btnCloseCodeModal">Close (Esc)</button>
+            </div>
+            <div class="modal-body-scroll" id="codeModalBody"></div>
+        </div>
+    </div>
+
+    <!-- Project Properties Modal -->
+    <div class="overlay hidden" id="propsOverlay">
+        <div class="modal-card" style="width: 680dp; height: 470dp;">
+            <div class="modal-hdr">
+                <span class="modal-title">Project Properties — Toolchain &amp; Runtime Parity</span>
+                <button class="tb-btn" id="btnCloseProps">Close (Esc)</button>
+            </div>
+            <div style="flex: 1; padding: 14dp; overflow-y: auto;">
+                <div class="insp-label" style="margin-top: 0;">Global Extra Include Headers (comma-separated)</div>
+                <input type="text" class="insp-input" id="propIncludes" />
+                <div class="insp-label">Linked Libraries / Archives (.lib / .a paths)</div>
+                <input type="text" class="insp-input" id="propLibraries" />
+                <div class="insp-label">App Function AST Headers (e.g. cmath, algorithm)</div>
+                <input type="text" class="insp-input" id="propBuiltinLibs" />
+                <div class="insp-label">Runtime Diagnostics &amp; Standalone EXE Flags</div>
+                <div style="display: flex; flex-direction: row; margin-top: 6dp;">
+                    <button class="tb-btn" id="btnPropPauseToggle">Pause EXE on Exit (_getch): OFF</button>
+                    <button class="tb-btn" id="btnPropGpuResizeToggle">GPU MatMul Mode: STRICT</button>
+                </div>
+            </div>
+            <div class="editor-footer">
+                <span class="editor-shortcut-hint">Applies to active project workspace &amp; standalone builds.</span>
+                <div class="editor-footer-actions">
+                    <button class="tb-btn" id="btnCancelProps">Cancel</button>
+                    <button class="tb-btn primary" id="btnSaveProps">Save &amp; Apply</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Searchable Type / Struct / Method Picker Overlay -->
+    <div class="overlay hidden" id="typePickerOverlay" style="z-index: 620;">
+        <div class="search-card">
+            <div class="modal-hdr">
+                <span class="modal-title" id="tpModalTitle">Search Data Type, Struct, Class or Function</span>
+                <button class="tb-btn" id="btnCloseTypePicker">Close (Esc)</button>
+            </div>
+            <div class="search-top-row">
+                <input type="text" class="search-input" id="tpInput" />
+                <button class="tb-btn primary" id="btnUseCustomType" style="margin-right: 0;">Use Custom Text</button>
+            </div>
+            <div class="search-tabs" id="tpTabsBar">
+                <button class="search-tab-btn active" data-tpsec="all">All</button>
+                <button class="search-tab-btn" data-tpsec="prim">Primitives</button>
+                <button class="search-tab-btn" data-tpsec="struct">Structs / Classes</button>
+                <button class="search-tab-btn" data-tpsec="hdr">STL / Headers</button>
+                <button class="search-tab-btn" data-tpsec="func">Functions / Methods</button>
+            </div>
+            <div class="search-results" id="tpResults"></div>
+        </div>
+    </div>
+
+    <!-- Project Launcher Overlay -->
+    <div class="overlay hidden" id="launcherOverlay">
+        <div class="launcher-card">
+            <div class="launcher-side">
+                <img src="icon.png" style="width: 68dp; height: 54dp; margin-bottom: 10dp;" />
+                <div style="font-size: 20dp; font-weight: bold; color: #f8fafc;">FLOW<span class="brand-accent">++</span></div>
+                <div style="font-size: 11dp; color: #94a3b8; margin-bottom: 18dp;">GPU DirectX 11 + RmlUi</div>
+                <button class="tb-btn primary" id="btnLauncherCreate" style="width: 100%; margin-bottom: 8dp;">+ New Project Folder</button>
+                <button class="tb-btn" id="btnLauncherBrowse" style="width: 100%; margin-bottom: 8dp;">Open Project Folder...</button>
+                <button class="tb-btn" id="btnLauncherDebug" style="width: 100%; margin-bottom: 8dp;">Continue Debug Cache</button>
+                <button class="tb-btn" id="btnLauncherClose" style="width: 100%;">Dismiss (Esc)</button>
+            </div>
+            <div class="launcher-main">
+                <div class="pane-hdr"><span>RECENT PROJECTS</span></div>
+                <div class="explorer-list" id="launcherRecentList"></div>
+            </div>
+        </div>
+    </div>
+    <!-- Automated Live Search Suggestion Dropdown (shared for On-Node Fields & Inspector) -->
+    <div class="field-suggest-popup hidden" id="fieldSuggestPopup">
+        <div class="field-suggest-hdr" id="fieldSuggestHdr">SUGGESTIONS</div>
+        <div class="field-suggest-list" id="fieldSuggestList"></div>
+    </div>
+
+    <!-- AI Authoring Helper Modal (Copy Prompt + Apply C++ / .flow Reply) -->
+    <div class="overlay hidden" id="aiHelperOverlay" style="z-index: 640;">
+        <div class="editor-modal-card" style="width: 840dp; height: 610dp;">
+            <div class="modal-hdr">
+                <div class="editor-title-group">
+                    <span class="modal-title">AI Code &amp; Graph Assistant</span>
+                    <span class="editor-badge">Quick Sync</span>
+                </div>
+                <div class="editor-footer-actions">
+                    <button class="tb-btn primary" id="btnAiCopyPrompt">Copy AI Prompt</button>
+                    <button class="tb-btn" id="btnAiWriteGuide">Write AI Guide</button>
+                    <button class="tb-btn" id="btnCloseAiHelper" style="margin-right: 0;">Close (Esc)</button>
+                </div>
+            </div>
+            <div class="insp-label" style="margin: 4dp 0 4dp 0;">1. Prompt &amp; Live Workshop Context (copy into any AI)</div>
+            <textarea class="editor-textarea" id="aiPromptPreview" style="width: 100%; height: 155dp; flex: 0 0 auto; border: 1dp #1e293b; border-radius: 6dp; padding: 8dp;"></textarea>
+            <div class="insp-label" style="margin: 10dp 0 4dp 0;">2. Paste AI Code (raw C++, @struct/@code/@inline, or .flow blocks) &amp; Apply</div>
+            <textarea class="editor-textarea" id="aiPasteCode" style="width: 100%; flex: 1; min-height: 180dp; border: 1dp #1e293b; border-radius: 6dp; padding: 8dp;"></textarea>
+            <div class="editor-footer">
+                <span class="editor-shortcut-hint">Accepts C++ structs/functions (CodeNode), statements (InlineCode wired before End), or .flow lines.</span>
+                <div class="editor-footer-actions">
+                    <button class="tb-btn" id="btnCancelAiHelper">Cancel</button>
+                    <button class="tb-btn primary" id="btnAiApplyCode" style="margin-right: 0;">Apply to Graph &amp; Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</rml>

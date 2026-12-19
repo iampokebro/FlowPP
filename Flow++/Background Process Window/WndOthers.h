@@ -2,6 +2,7 @@
 #include <Windows.h>
 
 #include <cstring>
+#include "../resource.h"
 extern CefRefPtr<NanoClient> client;
 
 inline constexpr UINT WM_APP_WIN_DRAG  = WM_APP + 101;
@@ -14,14 +15,20 @@ inline constexpr UINT WM_APP_WIN_LAUNCHER  = WM_APP + 106;
 inline HWND g_mainWindow = nullptr;
 
 inline void RegWndClass(const char* WndClass, HINSTANCE hInstance) {
-	WNDCLASS wc = {};
+	WNDCLASSEXA wc = {};
+	wc.cbSize = sizeof(wc);
 	wc.lpfnWndProc = WndProcess;
 	wc.hInstance = hInstance;
 	wc.lpszClassName = WndClass;
 	wc.hCursor = LoadCursorA(NULL, IDC_ARROW);
+	wc.hIcon = LoadIconA(hInstance, MAKEINTRESOURCEA(IDI_FLOW_ICON));
+	wc.hIconSm = static_cast<HICON>(LoadImageA(
+		hInstance, MAKEINTRESOURCEA(IDI_FLOW_ICON), IMAGE_ICON,
+		GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR
+	));
 	wc.hbrBackground = CreateSolidBrush(RGB(11, 13, 17));
 
-	RegisterClass(&wc);
+	RegisterClassExA(&wc);
 }
 
 inline RECT getBrowserChildRect(HWND hWnd) {

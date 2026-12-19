@@ -414,6 +414,166 @@ public:
         parseHeaderSpecsIncremental(specs, std::move(SFile), Erase);
     }
 
+    void loadCachedAstOrParse(const std::vector<std::string>& FileNames, const std::string& SFile) {
+        if (!SFile.empty() && loadAstJsonFile(SFile, FileNames)) {
+            return;
+        }
+        parseHeaderFiles(FileNames, SFile, true);
+    }
+
+    bool loadAstJsonFile(const std::string& jsonPath, const std::vector<std::string>& FileNames) {
+        std::error_code ec;
+        if (!std::filesystem::exists(jsonPath, ec)) return false;
+        std::ifstream ifs(jsonPath, std::ios::binary);
+        if (!ifs.is_open()) return false;
+        std::string txt((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+        if (txt.size() < 4) return false;
+
+        auto skipWs = [&](size_t& p) {
+            while (p < txt.size() && std::isspace(static_cast<unsigned char>(txt[p]))) ++p;
+        };
+        auto readStr = [&](size_t& p, std::string& out) -> bool {
+            skipWs(p);
+            if (p >= txt.size() || txt[p] != '"') return false;
+            ++p;
+            out.clear();
+            while (p < txt.size()) {
+                char c = txt[p++];
+                if (c == '\\' && p < txt.size()) {
+                    char e = txt[p++];
+                    switch (e) {
+                    case '"': out.push_back('"'); break;
+                    case '\\': out.push_back('\\'); break;
+                    case 'n': out.push_back('\n'); break;
+                    case 'r': out.push_back('\r'); break;
+                    case 't': out.push_back('\t'); break;
+                    default: out.push_back(e); break;
+                    }
+                } else if (c == '"') {
+                    return true;
+                } else {
+                    out.push_back(c);
+                }
+            }
+            return false;
+        };
+        auto readBool = [&](size_t& p) -> bool {
+            skipWs(p);
+            if (txt.compare(p, 4, "true") == 0) { p += 4; return true; }
+            if (txt.compare(p, 5, "false") == 0) { p += 5; return false; }
+            return false;
+        };
+        auto readKeyField = [&](const std::string& obj, const char* key) -> std::string {
+            const std::string pat = std::string("\"") + key + "\":";
+            size_t k = obj.find(pat);
+            if (k == std::string::npos) return "";
+            k += pat.size();
+            while (k < obj.size() && std::isspace(static_cast<unsigned char>(obj[k]))) ++k;
+            if (k >= obj.size() || obj[k] != '"') return "";
+            ++k;
+            std::string val;
+            while (k < obj.size()) {
+                char c = obj[k++];
+                if (c == '\\' && k < obj.size()) {
+                    char e = obj[k++];
+                    if (e == 'n') val.push_back('\n');
+                    else if (e == 'r') val.push_back('\r');
+                    else if (e == 't') val.push_back('\t');
+                    else val.push_back(e);
+                } else if (c == '"') break;
+                else val.push_back(c);
+            }
+            return val;
+        };
+
+        std::vector<FunctionData> loaded;
+        size_t pos = 0;
+        while (pos < txt.size()) {
+            size_t objStart = txt.find("{\"Kind\":\"Function\"", pos);
+            if (objStart == std::string::npos) break;
+            // Find matching closing brace outside strings
+            int depth = 0;
+            bool inStr = false;
+            size_t i = objStart;
+            for (; i < txt.size(); ++i) {
+                char c = txt[i];
+                if (inStr) {
+                    if (c == '\\' && i + 1 < txt.size()) { ++i; continue; }
+                    if (c == '"') inStr = false;
+                } else {
+                    if (c == '"') inStr = true;
+                    else if (c == '{') ++depth;
+                    else if (c == '}' && --depth == 0) break;
+                }
+            }
+            if (i >= txt.size()) break;
+            std::string obj = txt.substr(objStart, i - objStart + 1);
+            pos = i + 1;
+
+            FunctionData fd{};
+            fd.Name = readKeyField(obj, "Name");
+            if (fd.Name.empty()) continue;
+            fd.Type = readKeyField(obj, "Type");
+            fd.Access = readKeyField(obj, "Access");
+            fd.Header = readKeyField(obj, "Header");
+            fd.HeaderKey = readKeyField(obj, "HeaderKey");
+            fd.Workspace = readKeyField(obj, "Workspace");
+            fd.Description = readKeyField(obj, "Description");
+            size_t ldPos = obj.find("\"Loaded\":");
+            fd.Loaded = (ldPos != std::string::npos && obj.compare(ldPos + 9, 4, "true") == 0);
+            fd.Parameter.clear();
+            size_t parPos = obj.find("\"Parameter\":[");
+            if (parPos != std::string::npos) {
+                size_t pb = parPos + 13;
+                size_t pe = obj.find(']', pb);
+                if (pe != std::string::npos) {
+                    std::string parr = obj.substr(pb, pe - pb);
+                    size_t pp = 0;
+                    while ((pp = parr.find('{', pp)) != std::string::npos) {
+                        size_t pq = parr.find('}', pp);
+                        if (pq == std::string::npos) break;
+                        std::string item = parr.substr(pp, pq - pp + 1);
+                        pp = pq + 1;
+                        fd.Parameter.push_back({
+                            readKeyField(item, "Type"),
+                            readKeyField(item, "Name"),
+                            readKeyField(item, "Constant")
+                        });
+                    }
+                }
+            }
+            loaded.push_back(std::move(fd));
+        }
+
+        if (loaded.empty()) return false;
+        SaveFile = jsonPath;
+        ParsedFunctions = std::move(loaded);
+        ParsedHeaderKeys.clear();
+        ActiveHeaderKeys.clear();
+        ActiveHeaderFiles.clear();
+        ActiveHeaderIncludes.clear();
+        SeenSignatures.clear();
+        for (const auto& fd : ParsedFunctions) {
+            if (!fd.HeaderKey.empty()) {
+                ParsedHeaderKeys.insert(fd.HeaderKey);
+                ActiveHeaderKeys.insert(fd.HeaderKey);
+            }
+            SeenSignatures.insert(fd.Name + "#" + std::to_string(fd.Parameter.size()));
+        }
+        for (const auto& f : FileNames) {
+            bool isG = (f.rfind("global:", 0) == 0);
+            std::string clean = isG ? f.substr(7) : (f.rfind("local:", 0) == 0 ? f.substr(6) : f);
+            clean = stripBrackets(clean);
+            if (!clean.empty()) {
+                std::string resolved = clean;
+                if (std::filesystem::exists(clean, ec)) resolved = std::filesystem::weakly_canonical(clean, ec).generic_string();
+                ActiveHeaderFiles.push_back(resolved);
+                ActiveHeaderIncludes.push_back(isG ? ("<" + clean + ">") : ("\"" + resolved + "\""));
+            }
+        }
+        return true;
+    }
+
     void parseHeaderFiles(const std::vector<std::string>& FileNames, std::string SFile, bool Erase) {
         std::vector<LibHeaderSpec> specs;
         specs.reserve(FileNames.size());

@@ -785,6 +785,8 @@ public:
                 ManagerVariable* cpuSp = nullptr;
                 FlowContainer fc;
                 if (findCpuContainer(hmv, lookup, cpuSp, fc)) {
+                    std::cout << "[GPU Cast] Staging CPU container '$" << lookup << "' (" << fc.kind << " "
+                              << fc.rows << "x" << fc.cols << ", elem=" << fc.elemType << ") -> OpenCL cl_mem buffer.\n";
                     stageCpuContainerToGpuSlot(lookup, fc);
                     cpuCasts.push_back(CpuCastBinding{ lookup, cpuSp, fc.elemType });
                     size_t cnt = buffers_[lookup].count;
@@ -1149,9 +1151,23 @@ public:
             const std::string matANm = sA->name;
             const std::string matBNm = sB->name;
             if (sA->shapeKind != "matrix" || sA->rows != M || sA->cols != K) {
+                if (!autoResizeMatrices_) {
+                    errOut = "GpuMatMul dimension/shape mismatch on matA '" + matANm + "' (shape=" + sA->shapeKind +
+                        ", rows=" + std::to_string(sA->rows) + ", cols=" + std::to_string(sA->cols) +
+                        "). Enable Auto-Resize in Project Properties or declare as matrix[" + std::to_string(M) + "x" + std::to_string(K) + "].";
+                    return "";
+                }
+                std::cout << "[GPU Diagnostic] Auto-resizing matA '" << matANm << "' to " << M << "x" << K << " (opt-in mode).\n";
                 resizeMatrixSlotPreservingData(matANm, M, K);
             }
             if (sB->shapeKind != "matrix" || K2 != K || sB->cols != N) {
+                if (!autoResizeMatrices_) {
+                    errOut = "GpuMatMul dimension mismatch: matA '" + matANm + "' is " +
+                        std::to_string(M) + "x" + std::to_string(K) + " but matB '" + matBNm + "' is " +
+                        std::to_string(K2) + "x" + std::to_string(N) + " (expected K=" + std::to_string(K) + ").";
+                    return "";
+                }
+                std::cout << "[GPU Diagnostic] Auto-resizing matB '" << matBNm << "' from " << K2 << "x" << N << " to " << K << "x" << N << " (opt-in mode).\n";
                 resizeMatrixSlotPreservingData(matBNm, K, N);
             }
             outStoreBufName = storeNm;
@@ -1246,6 +1262,8 @@ public:
                 ManagerVariable* cpuSp = nullptr;
                 FlowContainer fc;
                 if (findCpuContainer(hmv, lookup, cpuSp, fc)) {
+                    std::cout << "[GPU Cast] Staging CPU container '$" << lookup << "' (" << fc.kind << " "
+                              << fc.rows << "x" << fc.cols << ", elem=" << fc.elemType << ") -> OpenCL cl_mem buffer.\n";
                     stageCpuContainerToGpuSlot(lookup, fc);
                     cpuCasts.push_back(CpuCastBinding{ lookup, cpuSp, fc.elemType });
                     size_t cnt = buffers_[lookup].count;
@@ -1331,6 +1349,33 @@ private:
     std::unordered_set<std::string> gpuLibFuncs_;
     std::filesystem::file_time_type gpuLibMtime_{};
     bool gpuLibLoadedOnce_ = false;
+    bool autoResizeMatrices_ = false;
+    size_t lastH2DBytes_ = 0;
+    size_t lastD2HBytes_ = 0;
+    size_t lastGlobalSize_ = 0;
+    size_t lastLocalSize_ = 0;
+    double lastKernelMs_ = 0.0;
+    std::string lastKernelName_;
+
+public:
+    void setAutoResizeMatrices(bool enabled) {
+        std::lock_guard<std::recursive_mutex> lk(mtx_);
+        autoResizeMatrices_ = enabled;
+    }
+
+    std::string getTelemetryJson() {
+        std::lock_guard<std::recursive_mutex> lk(mtx_);
+        return std::string("{\"ok\":true,\"autoResizeMatrices\":") + (autoResizeMatrices_ ? "true" : "false") +
+            ",\"h2dBytes\":" + std::to_string(lastH2DBytes_) +
+            ",\"d2hBytes\":" + std::to_string(lastD2HBytes_) +
+            ",\"globalSize\":" + std::to_string(lastGlobalSize_) +
+            ",\"localSize\":" + std::to_string(lastLocalSize_) +
+            ",\"kernelMs\":" + std::to_string(lastKernelMs_) +
+            ",\"kernelName\":\"" + jsonEscapeCl(lastKernelName_) +
+            "\",\"bufferCount\":" + std::to_string(buffers_.size()) +
+            ",\"scalarCount\":" + std::to_string(scalars_.size()) + "}";
+    }
+private:
 
     std::string collectGraphFuncsSourceExcluding(const std::string& excludeName) const {
         std::string out;
@@ -2064,6 +2109,7 @@ private:
     }
 
     bool syncGpuSpaceToDevice(HandlerMasterVar& hmv, std::string& errOut) {
+        lastH2DBytes_ = 0;
         ManagerVariable* gpuSpace = hmv.getHandlerPtr("GPU");
         {
             std::unordered_set<std::string> liveScalars;
@@ -2117,6 +2163,7 @@ private:
                     errOut = "Failed uploading scalar '$" + vname + "' to GPU memory (" + std::to_string(clErr) + ")";
                     return false;
                 }
+                lastH2DBytes_ += bsz;
             }
         }
 
@@ -2132,11 +2179,13 @@ private:
                 errOut = "Failed uploading GPU Buffer '$" + bname + "' (" + std::to_string(clErr) + ")";
                 return false;
             }
+            lastH2DBytes_ += b.hostBytes.size();
         }
         return true;
     }
 
     bool syncDeviceToGpuSpace(HandlerMasterVar& hmv, std::string& errOut) {
+        lastD2HBytes_ = 0;
         ManagerVariable* gpuSpace = hmv.getHandlerPtr("GPU");
         for (auto& [vname, slot] : scalars_) {
             if (!slot.mem || slot.bytes.empty()) continue;
@@ -2145,6 +2194,7 @@ private:
                 errOut = "Failed reading scalar '$" + vname + "' from GPU (" + std::to_string(clErr) + ")";
                 return false;
             }
+            lastD2HBytes_ += slot.bytes.size();
             if (gpuSpace) {
                 std::lock_guard<std::recursive_mutex> lk(gpuSpace->mtx);
                 auto it = gpuSpace->Handler.find(vname);
@@ -2172,6 +2222,7 @@ private:
                 errOut = "Failed reading GPU Buffer '$" + bname + "' (" + std::to_string(clErr) + ")";
                 return false;
             }
+            lastD2HBytes_ += b.hostBytes.size();
         }
         return true;
     }
@@ -2246,11 +2297,21 @@ private:
             lPtr = &lsz;
         }
 
+        const auto kt0 = std::chrono::steady_clock::now();
         clErr = api_.clEnqueueNDRangeKernel(queue_, kern, 1, nullptr, &gsz, lPtr, 0, nullptr, nullptr);
         if (clErr == CL_SUCCESS) clErr = api_.clFinish(queue_);
+        const double kernelMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - kt0).count();
 
         if (clErr == CL_SUCCESS) {
             api_.clEnqueueReadBuffer(queue_, retMem, CL_TRUE, 0, sizeof(double), &retHost, 0, nullptr, nullptr);
+            lastGlobalSize_ = gsz;
+            lastLocalSize_ = lPtr ? lsz : 0;
+            lastKernelMs_ = kernelMs;
+            lastKernelName_ = kernelName;
+            std::cout << "[GPU Telemetry] Kernel=" << kernelName
+                      << " grid=(" << gsz << ", local=" << (lPtr ? std::to_string(lsz) : "auto") << ")"
+                      << " | time=" << kernelMs << " ms"
+                      << " | H2D=" << lastH2DBytes_ << " B\n";
         }
 
         api_.clReleaseMemObject(retMem);
@@ -2471,6 +2532,16 @@ inline void handleGpuCommand(
         try { gsz = static_cast<size_t>(std::stoull(ExtractPhrase(querry, "Global="))); } catch (...) { gsz = 1; }
         try { lsz = static_cast<size_t>(std::stoull(ExtractPhrase(querry, "Local="))); } catch (...) { lsz = 0; }
         response = gpu.runGraphFunc(fname, para, gsz, lsz, hmv, cpuHmf);
+        return;
+    }
+    if (cmd == "telemetry") {
+        response = gpu.getTelemetryJson();
+        return;
+    }
+    if (cmd == "setDiagnostics") {
+        std::string ar = ExtractPhrase(querry, "AutoResize=");
+        if (!ar.empty()) gpu.setAutoResizeMatrices(ar == "1" || ar == "true");
+        response = gpu.getTelemetryJson();
         return;
     }
     if (cmd == "removeGraphFunc") {

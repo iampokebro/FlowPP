@@ -3,13 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <title>Flow++ Beta 1.0</title>
-    <link rel="stylesheet" href="style.css?v=35">
+    <link rel="icon" type="image/png" href="icon.png">
+    <link rel="stylesheet" href="style.css?v=36">
 </head>
 <body>
 
     <!-- Instant Splash / Loading Screen -->
     <div class="flow-splash-screen" id="flowSplashScreen">
         <div class="flow-splash-inner">
+            <img src="icon.png" alt="Flow++ Logo" class="flow-splash-logo-img">
             <div class="flow-splash-logo">FLOW<span>++</span></div>
             <div class="flow-splash-sub">Visual C++ &amp; OpenCL Node IDE</div>
             <div class="flow-splash-bar-track"><div class="flow-splash-bar-fill"></div></div>
@@ -21,12 +23,13 @@
     <div class="flow-launcher-overlay hidden" id="flowLauncherOverlay">
         <div class="flow-launcher-shell">
             <div class="flow-launcher-titlebar" id="launcherDragHeader">
-                <div class="flow-launcher-brand">FLOW<span>++</span> <span class="launcher-ver-tag">Project Launcher</span></div>
+                <div class="flow-launcher-brand"><img src="icon.png" alt="" class="flow-brand-icon">FLOW<span>++</span> <span class="launcher-ver-tag">Project Launcher</span></div>
                 <button type="button" class="win-btn win-btn--close launcher-close-btn" id="launcherCloseBtn" title="Exit Flow++">×</button>
             </div>
             <div class="flow-launcher-body">
                 <aside class="launcher-sidebar">
                     <div class="launcher-hero">
+                        <img src="icon.png" alt="Flow++" class="launcher-hero-icon">
                         <div class="launcher-hero-logo">FLOW<span>++</span></div>
                         <div class="launcher-hero-note">Release Workspace Manager</div>
                     </div>
@@ -77,7 +80,7 @@
     <!-- Custom Frameless Titlebar (Minimize, Maximize/Fullscreen, Close) -->
     <header class="titlebar" id="titlebarDrag">
         <div class="titlebar-left">
-            <div class="brand">FLOW<span>++</span></div>
+            <div class="brand"><img src="icon.png" alt="" class="flow-brand-icon">FLOW<span>++</span></div>
             <nav class="menubar" id="topMenubar">
                 <div class="menu-item-wrap">
                     <button type="button" class="menu-trigger" data-menu="file">File</button>
@@ -104,6 +107,7 @@
                         <button type="button" class="menu-dropdown-item" data-action="edit-search">Search Nodes <kbd>Space</kbd></button>
                         <button type="button" class="menu-dropdown-item" data-action="edit-del-wire">Delete Selected Wire</button>
                         <button type="button" class="menu-dropdown-item" data-action="edit-toggle-splice" id="menuToggleSplice">✓ Wire Splice on Drop</button>
+                        <button type="button" class="menu-dropdown-item" data-action="edit-auto-layout">Auto-Layout Canvas</button>
                         <button type="button" class="menu-dropdown-item" data-action="edit-reset-zoom">Reset Zoom <kbd>Ctrl+0</kbd></button>
                     </div>
                 </div>
@@ -111,6 +115,10 @@
                     <button type="button" class="menu-trigger" data-menu="project">Project</button>
                     <div class="menu-dropdown hidden" data-dropdown="project">
                         <button type="button" class="menu-dropdown-item" data-action="proj-properties">Properties...</button>
+                        <button type="button" class="menu-dropdown-item" data-action="proj-validate">Validate Graph (.flow Linter)</button>
+                        <button type="button" class="menu-dropdown-item" data-action="proj-view-cpp">View Generated C++ / OpenCL</button>
+                        <button type="button" class="menu-dropdown-item" data-action="proj-health">Toolchain Health Check</button>
+                        <div class="menu-sep"></div>
                         <button type="button" class="menu-dropdown-item" data-action="proj-reload-libs">Reload Built-in Libs</button>
                     </div>
                 </div>
@@ -158,6 +166,9 @@
             <button type="button" class="ws-bar-btn active" id="btnToggleExplorer" title="Toggle Space Workspaces Explorer">⊞ Workspaces</button>
             <div class="ws-tabs-strip" id="tabsStrip"></div>
             <button type="button" class="ws-add-tab-btn" id="btnNewWorkspaceTab" title="New Workshop (asks name, Ctrl+N)">+</button>
+            <button type="button" class="ws-bar-btn ws-bar-flow-btn" id="btnAutoLayout" title="Auto-Layout Canvas (Topological Arrangement)">⊞ Layout</button>
+            <button type="button" class="ws-bar-btn ws-bar-flow-btn" id="btnValidateFlow" title="Validate .flow Graph (Strict Pre-Execution Linter)">✓ Lint</button>
+            <button type="button" class="ws-bar-btn ws-bar-flow-btn" id="btnViewCppEscape" title="View / Diff / Export Generated C++20 &amp; OpenCL">C++</button>
             <button type="button" class="ws-bar-btn ws-bar-flow-btn" id="btnInspectFlowFiles" title="View & Edit .flow Files (definitions / graph / layout)">{ } .flow</button>
         </div>
         <div class="ide-body">
@@ -166,6 +177,9 @@
                 <div class="run-dock" id="runControlDock" role="toolbar" aria-label="Execution Controls">
                     <button type="button" class="run-dock-btn run-dock-btn--start" id="btnRunStart" title="Start (Validate End→Start • Declare Initializers • Run)">
                         <svg width="15" height="15" viewBox="0 0 16 16"><polygon points="4,2 14,8 4,14" fill="currentColor"/></svg>
+                    </button>
+                    <button type="button" class="run-dock-btn run-dock-btn--partial" id="btnRunPartial" title="Surgical Run: Re-compile dirty targets &amp; execute from selected node">
+                        <svg width="15" height="15" viewBox="0 0 16 16"><polygon points="3,2 10,8 3,14" fill="currentColor"/><line x1="12.5" y1="3" x2="12.5" y2="13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
                     </button>
                     <button type="button" class="run-dock-btn run-dock-btn--forward" id="btnRunForward" title="Forward (Resume all stopped threads from last worked nodes)" disabled>
                         <svg width="15" height="15" viewBox="0 0 16 16"><polygon points="2,2 9,8 2,14" fill="currentColor"/><polygon points="8,2 15,8 8,14" fill="currentColor"/></svg>
@@ -205,6 +219,6 @@
         </div>
     </div>
 
-    <script type="module" src="./js/main.js?v=32"></script>
+    <script type="module" src="./js/main.js?v=33"></script>
 </body>
 </html>

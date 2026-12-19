@@ -221,6 +221,13 @@ export function buildCodeNode({ dimension = 'coding' } = {}) {
         setName: (nextName) => {
             currentNodeName = String(nextName || '').trim() || currentNodeName;
             titleEl.textContent = currentNodeName;
+            const numM = currentNodeName.match(/^(?:GPU_)?Module(\d+)$/);
+            if (numM) {
+                const parsedNum = parseInt(numM[1], 10);
+                if (Number.isFinite(parsedNum) && parsedNum > codeNodeCounter) {
+                    codeNodeCounter = parsedNum;
+                }
+            }
             compileGuard.syncDirtyUi();
         },
         isDirty: compileGuard.isDirty,

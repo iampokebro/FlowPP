@@ -102,11 +102,14 @@ Flow++ uses two distinct pin shapes and colors:
 
 ## 5. Running, Pausing & Debugging Graphs
 
-When you click **Start**, Flow++ runs three clean phases automatically:
-
-1. **Phase 1 — Reverse Path Check**: Walks backward along signal wires from `End` to `Start` to confirm your graph has a valid execution route.
-2. **Phase 2 — Non-Signal Setup Pass**: Automatically initializes standalone nodes without signal inputs (`Include`, `Create Var`, `Create Array` / `Vector` / `Matrix`, `Code Node`, `Function Init`, `Graph Function`).
-3. **Phase 3 — Execution & Checkpointing**: Fires `Start` signal(s). If any node fails mid-run, execution halts cleanly, highlights the error node, checkpoints every active thread's last working edge, and lets you resume via **Forward** after fixing the problem.
+- **Strict Pre-Flight Linter (`✓ Lint` or Project -> Validate Graph)**: Before execution begins, Flow++ checks broken wires, pin-kind mismatches (`signal` vs `data`), missing `Start`/`End` paths, missing `@code`/`@sfunc`/`@struct` definitions, and prints actionable hints with clickable `[nodeId]` links in the Console Dock. Click any `[nodeId]` pill to center the camera on that exact node.
+- **Start (`▶`) — 3-Phase Execution**:
+  1. **Phase 1 — Reverse Path Check**: Walks backward along signal wires from `End` to `Start` to confirm your graph has a valid execution route.
+  2. **Phase 2 — Non-Signal Setup Pass**: Automatically initializes standalone nodes without signal inputs (`Include`, `Create Var`, `Create Array` / `Vector` / `Matrix`, `Code Node`, `Function Init`, `Graph Function`).
+  3. **Phase 3 — Execution & Checkpointing**: Fires `Start` signal(s) and displays live runtime value badges on output pins (highlighting `prev -> current` diffs in green). If any node fails mid-run, execution halts cleanly, highlights the error node, checkpoints every active thread's last working edge, and lets you resume via **Forward** after fixing the problem.
+- **Surgical Run (`▶|` beside Start)**: Select any node on the canvas and click **Surgical Run** to re-compile only dirty blocks and execute starting directly from that node.
+- **Auto-Layout (`⊞ Layout` / Edit -> Auto-Layout Canvas)**: Automatically arranges graph nodes topologically from left to right without overlapping wires.
+- **Live `.flow` Sync (`update` / `updated`)**: External editors or AI agents can modify `.flow` files on disk freely while line 1 reads `updated`, then place `update` on line 1 when finished to trigger an instant hot-reload inside the IDE.
 
 ---
 
@@ -182,7 +185,7 @@ Switch the top bar to **GPU** (green theme) and choose any available OpenCL CPU/
 - **`GPU Create Var` / `GPU Create Array` / `GPU Create Vector` / `GPU Create Matrix` / `GPU Buffer`**: Live in shared `GPU` memory and are accessible from both GPU kernels and Coding nodes.
 - **`Send Dimension`**: Bridges a Coding `main` workspace to the `GPU` `main` workspace (`Get Dimension` / `End Dimension` auto-paired).
 - **`GPU Dispatch Grid`**: Launches downstream GPU nodes across `N` OpenCL work-items (`get_global_id(0)`).
-- **`GpuMatMul` & Reduced GPU Matrix Ops**: Available in **App Function** (e.g. `GpuMatMul(store, matA, matB)`). Automatically casts CPU matrices to OpenCL buffers when referenced and **auto-resizes mismatched matrices** cleanly during runtime instead of crashing.
+- **`GpuMatMul` & Strict GPU Diagnostics**: Available in **App Function** (e.g. `GpuMatMul(store, matA, matB)`). Logs CPU-to-OpenCL buffer casts and H2D/D2H/kernel telemetry in the console, and fails explicitly on mismatched matrix dimensions by default (opt-in legacy auto-resize is toggleable in **Project -> Properties -> Runtime & GPU**).
 
 ---
 
@@ -191,9 +194,12 @@ Switch the top bar to **GPU** (green theme) and choose any available OpenCL CPU/
 ### Project Properties (**Project -> Properties**)
 - **SmartFunction Includes**: Add headers or scan an entire project directory for `.h` / `.a` files.
 - **Built-In Libraries (App Function)**: Add headers like `cmath`. Flow++ parses their AST via `libclang` into `Base.json` and only JIT-compiles individual library functions on first execution.
+- **Runtime & GPU**: Toggle **Pause Standalone EXE on Exit (`_getch()`)** (`pauseOnExit`) and **Legacy GPU MatMul Auto-Resize**, or run **Project -> Toolchain Health Check** to inspect CEF, LLVM JIT, `libclang`, OpenCL devices, and C++20 compilers.
 
-### Standalone Build (`⚙ Compile Run`)
-Clicking **Compile Run** translates your active graph into a clean standalone C++20 file (`#include`s, Globals & `Lc<Space>_<Var>` locals, forward declarations, `int main()` with `getch()` pause, function bodies below, plus `<cassert>` matrix dimension guards) and compiles it with `-O3` optimization into a native executable.
+### Escape Hatch Preview (`C++`) & Standalone Build (`⚙ Compile Run`)
+- Click **`C++`** on the workspace bar (or **Project -> View Generated C++ / OpenCL**) to inspect and copy generated C++20 standalone source and OpenCL C99 kernels side-by-side.
+- Clicking **Compile Run** translates your active graph into standalone C++20 (`#include`s, Globals & `Lc<Space>_<Var>` locals, zero-division/modulo parity checks, `MatMul` dimension checks, forward declarations, `int main()` with optional `getch()` pause, and function bodies) and compiles it with `-O3` optimization into a native executable.
+- For CLI / CI automation, `Flow++.exe` supports `--health`, `--validate <dir>`, `--compile <dir> [--no-pause]`, and `--run <dir> [--assert "<text>"] [--json]`.
 
 ---
 

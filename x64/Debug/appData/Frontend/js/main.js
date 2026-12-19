@@ -4,7 +4,9 @@ import { bindKeyboardNavigation } from './keyboardNav.js';
 import {
     bindFlowCanvas,
     declareWorkspaceInitializers,
+    focusNodeOnCanvas,
     resumeFromCheckpoint,
+    runPartialFromNode,
     runThreePhaseStart,
     subscribePauseState
 } from './flowEngine.js';
@@ -72,6 +74,7 @@ import {
     clearAndReconstructFromFlowFiles,
     fetchWorkspaceState,
     getWorkspaceState,
+    pollLiveWorkspaceUpdates,
     readFlowFile,
     saveWorkspaceBundleToDir,
     saveWorkspaceProject,
@@ -82,6 +85,9 @@ import {
     writeFlowFile
 } from './workspaceIO.js';
 import { compileFlowBundleToCpp } from './flowToCppCompiler.js';
+import { validateFlowBundle } from './flowValidator.js';
+import { applyAutoLayoutToCanvas } from './autoLayout.js';
+import { CppPreviewModal } from './cppPreviewModal.js';
 import { WorkspaceTabManager } from './workspaceTabs.js';
 import { FlowFileEditorModal, WorkspaceExplorer } from './workspaceExplorer.js';
 import { showProjectLauncher } from './launcher.js';
@@ -165,7 +171,7 @@ function initCustomTitlebar() {
     return sendWinCmd;
 }
 
-function initTopMenubar({ canvas, search, propsModal, sendWinCmd, reloadBuiltins, tabManager, explorer }) {
+function initTopMenubar({ canvas, search, propsModal, sendWinCmd, reloadBuiltins, tabManager, explorer, onValidate, onAutoLayout, onViewCpp, onHealthCheck }) {
     const bar = document.getElementById('topMenubar');
     if (!bar) return;
 
@@ -237,10 +243,18 @@ function initTopMenubar({ canvas, search, propsModal, sendWinCmd, reloadBuiltins
             canvas.spliceWireOnDrop = !canvas.spliceWireOnDrop;
             item.textContent = `${canvas.spliceWireOnDrop ? '✓ ' : ''}Wire Splice on Drop`;
             logToConsole(`Wire Splice on Drop: ${canvas.spliceWireOnDrop ? 'Enabled (hold Shift to bypass)' : 'Disabled'}`);
+        } else if (act === 'edit-auto-layout') {
+            await onAutoLayout?.();
         } else if (act === 'edit-reset-zoom') {
             canvas.resetZoom();
         } else if (act === 'proj-properties') {
             propsModal.open('sfunc');
+        } else if (act === 'proj-validate') {
+            await onValidate?.();
+        } else if (act === 'proj-view-cpp') {
+            await onViewCpp?.();
+        } else if (act === 'proj-health') {
+            await onHealthCheck?.();
         } else if (act === 'proj-reload-libs') {
             const syncRes = await runLoadAndRegisterPipeline({ forceReload: true });
             await reloadBuiltins(syncRes?.ast || null);
@@ -352,6 +366,7 @@ async function init() {
     });
 
     const btnRunStart = document.getElementById('btnRunStart');
+    const btnRunPartial = document.getElementById('btnRunPartial');
     const btnRunForward = document.getElementById('btnRunForward');
     const btnRunCompile = document.getElementById('btnRunCompile');
 
@@ -362,6 +377,23 @@ async function init() {
             await runThreePhaseStart(canvas);
         } finally {
             btnRunStart.disabled = false;
+        }
+    });
+
+    btnRunPartial?.addEventListener('click', async () => {
+        if (btnRunPartial.disabled) return;
+        const selEl = kbdNav?.getSelectedNode?.()
+            || canvas.worldCanvas.querySelector('.bp-node.bp-node--kbd-selected');
+        const nid = selEl?.dataset?.nodeId;
+        if (!nid) {
+            logToConsole('[Surgical Run] Select a node on the canvas first, then click Surgical Run.', true);
+            return;
+        }
+        btnRunPartial.disabled = true;
+        try {
+            await runPartialFromNode(nid, canvas);
+        } finally {
+            btnRunPartial.disabled = false;
         }
     });
 
@@ -768,6 +800,7 @@ async function init() {
         tabManager,
         onSaved: () => explorer?.refresh()
     });
+    const cppPreviewModal = new CppPreviewModal({ canvas, tabManager });
     explorer = new WorkspaceExplorer({
         paneId: 'workspaceExplorerPane',
         toggleBtnId: 'btnToggleExplorer',
@@ -775,6 +808,80 @@ async function init() {
         canvas
     });
     applyDimensionUi('coding');
+
+    const runValidateActiveGraph = async () => {
+        canvas.worldCanvas.querySelectorAll('.bp-node--error').forEach(el => el.classList.remove('bp-node--error'));
+        const snap = await serializeCanvasToFlowFiles(canvas);
+        const res = validateFlowBundle({
+            definitions: snap.defs || snap.definitions || '',
+            graph: snap.graph,
+            layout: snap.layout
+        });
+        for (const w of (res.warnings || [])) {
+            const loc = w.nodeId ? `[${w.nodeId}] ` : '';
+            logToConsole(`[Validate WARN] ${loc}${w.message}${w.hint ? ` — Hint: ${w.hint}` : ''}`);
+        }
+        if (res.ok) {
+            logToConsole(`[Validate] OK (${res.dimension}): ${res.nodeCount} node(s), ${res.wireCount} wire(s), ${res.warnings.length} warning(s).`);
+        } else {
+            for (const err of res.errors) {
+                const loc = err.nodeId ? `[${err.nodeId}] ` : '';
+                const pin = err.pin ? ` (pin: ${err.pin})` : '';
+                logToConsole(`[Validate ERROR] ${loc}${err.message}${pin}${err.hint ? ` — Hint: ${err.hint}` : ''}`, true);
+                if (err.nodeId) {
+                    const el = Array.from(canvas.worldCanvas.querySelectorAll('.bp-node'))
+                        .find(n => n.dataset.nodeId === err.nodeId || n.dataset.flowId === err.nodeId);
+                    el?.classList.add('bp-node--error');
+                }
+            }
+        }
+        return res;
+    };
+
+    const runAutoLayoutActiveCanvas = async () => {
+        const res = applyAutoLayoutToCanvas(canvas, getNodeEntry);
+        tabManager.markActiveDirty();
+        logToConsole(`[Auto-Layout] Positioned ${res.movedCount || 0} node(s).`);
+        return res;
+    };
+
+    const runToolchainHealthCheck = async () => {
+        try {
+            const res = await fetch('app://func?Call=ws&CMD=health');
+            const txt = (await res.text()).trim();
+            const data = JSON.parse(txt);
+            const lines = [
+                `[Toolchain Health] OK=${data.ok}`,
+                `  AppDir: ${data.exeDir || ''}`,
+                `  appData: ${data.appDataDir || ''} (exists=${data.appDataOk})`,
+                `  FlyClangJIT.dll: ${data.jitDllOk ? 'OK' : 'MISSING'}`,
+                `  libclang.dll: ${data.libclangOk ? 'OK' : 'MISSING'}`,
+                `  OpenCL Devices: ${data.openclDeviceCount ?? 0} (${data.openclSummary || 'none'})`,
+                `  C++20 Compilers: ${(data.compilers || []).map(c => c.label || c.id || c.path).join(', ') || 'none found'}`
+            ];
+            logToConsole(lines.join('\n'), !data.ok);
+            return data;
+        } catch (err) {
+            logToConsole(`[Toolchain Health] Check failed: ${err.message}`, true);
+            return { ok: false, error: err.message };
+        }
+    };
+
+    window.addEventListener('flowpp:jump-to-node', (e) => {
+        const nodeId = e?.detail?.nodeId;
+        if (!nodeId) return;
+        const ok = focusNodeOnCanvas(nodeId, canvas);
+        if (ok) {
+            const el = Array.from(canvas.worldCanvas.querySelectorAll('.bp-node'))
+                .find(n => n.dataset.nodeId === nodeId || n.dataset.flowId === nodeId)
+                || getNodeEntry(nodeId)?.element;
+            if (el) kbdNav?.selectNode?.(el, false);
+        }
+    });
+
+    document.getElementById('btnAutoLayout')?.addEventListener('click', () => runAutoLayoutActiveCanvas());
+    document.getElementById('btnValidateFlow')?.addEventListener('click', () => runValidateActiveGraph());
+    document.getElementById('btnViewCppEscape')?.addEventListener('click', () => cppPreviewModal.open());
 
     dimSwitchEl?.addEventListener('click', async (e) => {
         const btn = e.target.closest('.dim-switch-btn[data-dim]');
@@ -1030,7 +1137,19 @@ async function init() {
         syncGlobalVarSpacesUI: () => fetchVarSpaces()
     });
 
-    initTopMenubar({ canvas, search, propsModal, sendWinCmd, reloadBuiltins, tabManager, explorer });
+    initTopMenubar({
+        canvas,
+        search,
+        propsModal,
+        sendWinCmd,
+        reloadBuiltins,
+        tabManager,
+        explorer,
+        onValidate: runValidateActiveGraph,
+        onAutoLayout: runAutoLayoutActiveCanvas,
+        onViewCpp: () => cppPreviewModal.open(),
+        onHealthCheck: runToolchainHealthCheck
+    });
 
     kbdNav = bindKeyboardNavigation({
         canvas,
@@ -1205,6 +1324,42 @@ async function init() {
     if (activeCfg.sfuncIncludes.length > 0 || activeCfg.loadedBuiltinLibs.length > 0 || activeCfg.includeEntireProject || activeCfg.projectDir) {
         runLoadAndRegisterPipeline({ forceReload: false });
     }
+
+    // Live `.flow` file reloader: watches open workshop folders for top-of-file `update` flag
+    // and automatically rewrites the flag back to `updated` once applied.
+    let liveSyncInFlight = false;
+    setInterval(async () => {
+        if (liveSyncInFlight) return;
+        liveSyncInFlight = true;
+        try {
+            const dirs = new Set();
+            for (const t of tabManager.getTabs()) {
+                if (t?.dir) dirs.add(t.dir);
+            }
+            const wsCur = getWorkspaceState();
+            const root = String(wsCur.masterDir || wsCur.spaceDir || '').trim().replace(/\\/g, '/').replace(/\/+$/, '');
+            if (root) {
+                dirs.add(`${root}/coding/main`);
+                dirs.add(`${root}/gpu/main`);
+            }
+            if (dirs.size === 0) return;
+
+            const updates = await pollLiveWorkspaceUpdates(Array.from(dirs));
+            if (updates.length > 0) {
+                for (const upd of updates) {
+                    const applied = await tabManager.applyLiveUpdateFromDisk(upd);
+                    logToConsole(
+                        `[Live Sync] Applied external \`update\` from ${(upd.triggeredFiles || []).join(', ')} in "${upd.dir}" (reset top flag to \`updated\`, tabUpdated=${applied}).`
+                    );
+                }
+                await explorer?.refresh();
+            }
+        } catch (_) {
+            // keep background watcher quiet on transient disk errors
+        } finally {
+            liveSyncInFlight = false;
+        }
+    }, 750);
 
     hideSplashScreen();
 }

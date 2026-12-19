@@ -387,7 +387,7 @@ inline CodeNodeCompileResult compileAndRegisterCodeNode(
 		return res;
 	}
 
-	std::string tuSrc = "#include <cstdint>\n";
+	std::string tuSrc = "#include <cstdint>\n#include <iostream>\n#include <sstream>\n#include <string>\n#include <vector>\n#include <cmath>\n#include <algorithm>\n";
 	for (const auto& inc : extraHeaders) {
 		tuSrc += "#include " + inc + "\n";
 	}

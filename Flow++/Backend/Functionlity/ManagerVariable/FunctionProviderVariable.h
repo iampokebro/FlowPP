@@ -51,9 +51,9 @@ public://seters
 
 #ifndef FLOW_SMART_FUNC_DLL
 inline uint8_t getTypeCode(std::string& Name) {
-    if (Name == "int") return static_cast<uint8_t>(VarIds::Int);
+    if (Name == "int" || Name == "size_t" || Name == "long" || Name == "short" || Name == "uint32_t" || Name == "int64_t") return static_cast<uint8_t>(VarIds::Int);
     else if (Name == "float") return static_cast<uint8_t>(VarIds::Float);
-    else if (Name == "double") return static_cast<uint8_t>(VarIds::Double);
+    else if (Name == "double" || Name == "long double") return static_cast<uint8_t>(VarIds::Double);
     else if (Name == "char") return static_cast<uint8_t>(VarIds::Char);
     else if (Name == "string" || Name == "std::string") return static_cast<uint8_t>(VarIds::String);
     else if (Name == "bool") return static_cast<uint8_t>(VarIds::Bool);
@@ -61,6 +61,7 @@ inline uint8_t getTypeCode(std::string& Name) {
     else if (Name == "vector" || Name == "Vector") return static_cast<uint8_t>(VarIds::Vector);
     else if (Name == "matrix" || Name == "Matrix") return static_cast<uint8_t>(VarIds::Matrix);
     else if (Name == "struct" || Name == "Struct") return static_cast<uint8_t>(VarIds::Struct);
+    else if (!Name.empty()) return static_cast<uint8_t>(VarIds::Struct); // Custom user-defined struct/class/C++ type
 
     return static_cast<uint8_t>(VarIds::Int);
 }

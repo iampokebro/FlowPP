@@ -7,7 +7,18 @@ function escapeHtml(str) {
     return String(str ?? '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function formatConsoleLineHtml(text) {
+    const escaped = escapeHtml(text);
+    return escaped.replace(/\[([A-Za-z0-9_:-]+)\]/g, (full, token) => {
+        if (/^(Validate|GPU|Concurrency|Surgical|Flow|Sync|Live|Error|WARN|ERROR|INFO)$/i.test(token)) {
+            return full;
+        }
+        return `<button type="button" class="console-node-link" data-jump-node-id="${token}" title="Jump to node ${token}">[${token}]</button>`;
+    });
 }
 
 export function logToConsole(text, isErr = false) {
@@ -90,6 +101,15 @@ export class ConsoleDock {
                 this.filterBtns.forEach(b => b.classList.toggle('active', b === btn));
                 this.renderAll();
             });
+        });
+
+        this.bodyEl?.addEventListener('click', (e) => {
+            const btn = e.target.closest('.console-node-link');
+            if (!btn) return;
+            const nodeId = btn.dataset.jumpNodeId || '';
+            if (nodeId) {
+                window.dispatchEvent(new CustomEvent('flowpp:jump-to-node', { detail: { nodeId } }));
+            }
         });
 
         this.clearBtn.addEventListener('click', async () => {
@@ -176,7 +196,7 @@ export class ConsoleDock {
         const nearBottom = (this.bodyEl.scrollHeight - this.bodyEl.scrollTop - this.bodyEl.clientHeight) < 36;
         const div = document.createElement('div');
         div.className = `console-line ${entry.isErr ? 'console-line--err' : 'console-line--out'}`;
-        div.textContent = entry.text;
+        div.innerHTML = formatConsoleLineHtml(entry.text);
         this.bodyEl.appendChild(div);
         while (this.bodyEl.children.length > 600) {
             this.bodyEl.firstElementChild.remove();
@@ -190,7 +210,7 @@ export class ConsoleDock {
         if (!this.bodyEl) return;
         this.bodyEl.innerHTML = this.lines
             .filter(e => this.shouldShow(e))
-            .map(e => `<div class="console-line ${e.isErr ? 'console-line--err' : 'console-line--out'}">${escapeHtml(e.text)}</div>`)
+            .map(e => `<div class="console-line ${e.isErr ? 'console-line--err' : 'console-line--out'}">${formatConsoleLineHtml(e.text)}</div>`)
             .join('');
         this.bodyEl.scrollTop = this.bodyEl.scrollHeight;
     }

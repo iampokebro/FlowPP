@@ -34,7 +34,9 @@ const defaultConfig = () => ({
     loadedBuiltinLibs: [],  // Box 2: Active loaded headers
     linkerLibs: [],
     projectDir: '',
-    includeEntireProject: false
+    includeEntireProject: false,
+    pauseOnExit: true,
+    gpuAutoResize: false
 });
 
 let currentConfig = loadProjectConfig();
@@ -164,7 +166,9 @@ export function loadProjectConfig() {
             loadedBuiltinLibs: loaded,
             linkerLibs: Array.isArray(parsed.linkerLibs) ? parsed.linkerLibs : [],
             projectDir: typeof parsed.projectDir === 'string' ? parsed.projectDir : '',
-            includeEntireProject: Boolean(parsed.includeEntireProject)
+            includeEntireProject: Boolean(parsed.includeEntireProject),
+            pauseOnExit: parsed.pauseOnExit !== false,
+            gpuAutoResize: Boolean(parsed.gpuAutoResize)
         };
     } catch (_) {
         return defaultConfig();
@@ -188,7 +192,9 @@ export function saveProjectConfig(nextCfg, silent = false) {
         loadedBuiltinLibs: Array.isArray(nextCfg.loadedBuiltinLibs) ? nextCfg.loadedBuiltinLibs.map(normalizeBuiltinEntry).filter(Boolean) : [],
         linkerLibs: Array.isArray(nextCfg.linkerLibs) ? [...nextCfg.linkerLibs] : [],
         projectDir: String(nextCfg.projectDir || '').trim(),
-        includeEntireProject: Boolean(nextCfg.includeEntireProject)
+        includeEntireProject: Boolean(nextCfg.includeEntireProject),
+        pauseOnExit: nextCfg.pauseOnExit !== false,
+        gpuAutoResize: Boolean(nextCfg.gpuAutoResize)
     };
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(currentConfig));
@@ -535,6 +541,9 @@ export async function syncProjectConfigToBackend(reparseBuiltins = true) {
     try {
         await fetch(
             `app://func?Call=proj&CMD=setConfig&Includes=${encodeURIComponent(incJoined)}&Libs=${encodeURIComponent(libsJoined)}&ProjDir=${encodeURIComponent(cfg.projectDir)}&EntireProj=${entire}`
+        );
+        await fetch(
+            `app://func?Call=gpu&CMD=setDiagnostics&AutoResize=${cfg.gpuAutoResize ? 1 : 0}`
         );
         return { ok: true, functionCount: 0, ast: null, raw: 'Successful' };
     } catch (err) {

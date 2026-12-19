@@ -1,5 +1,8 @@
 import { getNodeEntry, getNodePinValue } from './getID.js';
 import { logToConsole } from './consoleDock.js';
+import { serializeCanvasToFlowFiles } from './workspaceIO.js';
+import { validateFlowBundle } from './flowValidator.js';
+import { ensureNodesCompiledForCall } from './compileGuard.js';
 
 let canvasRef = null;
 let cycleCounter = 0;
@@ -56,12 +59,102 @@ export function subscribePauseState(fn) {
 
 export function clearExecutionHighlights() {
     if (!canvasRef?.worldCanvas) return;
-    canvasRef.worldCanvas.querySelectorAll('.bp-node--error, .bp-node--checkpoint').forEach(el => {
-        el.classList.remove('bp-node--error', 'bp-node--checkpoint');
+    canvasRef.worldCanvas.querySelectorAll('.bp-node--error, .bp-node--checkpoint, .bp-node--jump').forEach(el => {
+        el.classList.remove('bp-node--error', 'bp-node--checkpoint', 'bp-node--jump');
     });
     canvasRef.svg?.querySelectorAll('.wire-path-checkpoint').forEach(el => {
         el.classList.remove('wire-path-checkpoint');
     });
+}
+
+function formatCompactRuntimeVal(val) {
+    if (val === undefined) return '';
+    if (val === null) return 'null';
+    if (typeof val === 'number') {
+        return Number.isInteger(val) ? String(val) : Number(val.toFixed(4)).toString();
+    }
+    if (typeof val === 'boolean') return val ? 'true' : 'false';
+    if (typeof val === 'string') {
+        return val.length > 22 ? `"${val.slice(0, 19)}..."` : `"${val}"`;
+    }
+    try {
+        const j = JSON.stringify(val);
+        return j.length > 24 ? `${j.slice(0, 21)}...` : j;
+    } catch (_) {
+        return String(val).slice(0, 24);
+    }
+}
+
+export function clearLiveValueOverlays(canvas = canvasRef) {
+    if (!canvas?.worldCanvas) return;
+    canvas.worldCanvas.querySelectorAll('.flow-pin-val-badge').forEach(el => el.remove());
+}
+
+function updateNodeLiveValueOverlays(nodeEntry) {
+    if (!nodeEntry?.element) return;
+    nodeEntry.element.querySelectorAll('.wire-pin[data-pin="out"]').forEach(pin => {
+        const pinKind = pin.dataset.pinKind || 'data';
+        if (pinKind === 'signal') return;
+        const pinName = pin.dataset.pinName || '';
+        let val = typeof nodeEntry.getPinValue === 'function'
+            ? nodeEntry.getPinValue(pinName)
+            : pin.dataset.storedValue;
+        if (val === undefined && nodeEntry.getData) {
+            const d = nodeEntry.getData();
+            if (pinName === 'var_out' && d?.val !== undefined) val = d.val;
+        }
+        if (val === undefined || val === '') return;
+
+        const nextText = formatCompactRuntimeVal(val);
+        const prevText = pin.dataset.prevLivePreview || '';
+        pin.dataset.prevLivePreview = nextText;
+
+        let badge = pin.querySelector('.flow-pin-val-badge');
+        if (!badge) {
+            badge = document.createElement('span');
+            badge.className = 'flow-pin-val-badge';
+            pin.appendChild(badge);
+        }
+        if (prevText && prevText !== nextText) {
+            badge.textContent = `${prevText} -> ${nextText}`;
+            badge.classList.add('is-changed');
+        } else {
+            badge.textContent = nextText;
+            badge.classList.remove('is-changed');
+        }
+    });
+}
+
+export function focusNodeOnCanvas(nodeId, canvas = null) {
+    const targetCanvas = canvas || canvasRef;
+    const cleanId = String(nodeId || '').trim();
+    if (!targetCanvas?.worldCanvas || !cleanId) return false;
+
+    const nodes = Array.from(targetCanvas.worldCanvas.querySelectorAll('.bp-node'));
+    const el = nodes.find(n => n.dataset.nodeId === cleanId || n.dataset.flowId === cleanId)
+        || getNodeEntry(cleanId)?.element;
+    if (!el) return false;
+
+    const vpW = targetCanvas.viewport?.clientWidth || window.innerWidth;
+    const vpH = targetCanvas.viewport?.clientHeight || window.innerHeight;
+    const zoom = Math.max(0.25, targetCanvas.zoom || 1);
+    const centerX = (el.offsetLeft || 0) + ((el.offsetWidth || 200) * 0.5);
+    const centerY = (el.offsetTop || 0) + ((el.offsetHeight || 100) * 0.5);
+
+    targetCanvas.panX = Math.round((vpW * 0.5) - centerX * zoom);
+    targetCanvas.panY = Math.round((vpH * 0.5) - centerY * zoom);
+    if (typeof targetCanvas.targetPanX === 'number') {
+        targetCanvas.targetPanX = targetCanvas.panX;
+        targetCanvas.targetPanY = targetCanvas.panY;
+    }
+    targetCanvas.updateTransform?.();
+    targetCanvas.updateWires?.();
+    targetCanvas.bringToFront?.(el);
+    el.classList.remove('bp-node--jump');
+    void el.offsetWidth;
+    el.classList.add('bp-node--jump');
+    setTimeout(() => el.classList.remove('bp-node--jump'), 1800);
+    return true;
 }
 
 export function clearPausedState() {
@@ -411,11 +504,23 @@ async function dispatchEdgeSignal(edgeMeta) {
 
         const prevSyncSlot = activeSyncSlot;
         activeSyncSlot = slot || null;
+        const startedAt = performance.now();
         try {
+            if (targetType === 'threadFork' || targetType === 'merge' || targetType === 'waitIdle') {
+                const activeCount = getActiveWorkCount(targetNodeId);
+                logToConsole(`[Concurrency] [${targetNodeId}] (${targetType}) entered • active workers=${activeCount}/${getWorkerPoolLimit()}, queued=${readyQueue.length}`);
+            }
             const callPromise = targetEntry.onSignal(targetPinName, signal);
             activeSyncSlot = prevSyncSlot;
             if (queuedToken != null) endWork(queuedToken);
             const result = await callPromise;
+            updateNodeLiveValueOverlays(targetEntry);
+            const sourceEntry = getNodeEntry(sourceNodeId);
+            if (sourceEntry) updateNodeLiveValueOverlays(sourceEntry);
+            if (targetType === 'threadFork' || targetType === 'merge' || targetType === 'waitIdle') {
+                const elapsed = (performance.now() - startedAt).toFixed(2);
+                logToConsole(`[Concurrency] [${targetNodeId}] (${targetType}) finished in ${elapsed} ms`);
+            }
             return result;
         } catch (err) {
             activeSyncSlot = prevSyncSlot;
@@ -687,6 +792,40 @@ export async function runThreePhaseStart(canvas) {
     if (!targetCanvas) return { ok: false, error: 'Canvas unavailable' };
 
     clearPausedState();
+    clearLiveValueOverlays(targetCanvas);
+
+    // Phase 0: Strict Pre-Execution Validator
+    try {
+        const snap = await serializeCanvasToFlowFiles(targetCanvas);
+        const valRes = validateFlowBundle({
+            definitions: snap.defs || snap.definitions || '',
+            graph: snap.graph,
+            layout: snap.layout
+        });
+        for (const w of (valRes.warnings || [])) {
+            const loc = w.nodeId ? `[${w.nodeId}] ` : '';
+            logToConsole(`[Validate WARN] ${loc}${w.message}${w.hint ? ` — Hint: ${w.hint}` : ''}`);
+        }
+        if (!valRes.ok) {
+            for (const err of valRes.errors) {
+                const loc = err.nodeId ? `[${err.nodeId}] ` : '';
+                const pinTag = err.pin ? ` (pin: ${err.pin})` : '';
+                logToConsole(`[Validate ERROR] ${loc}${err.message}${pinTag}${err.hint ? ` — Hint: ${err.hint}` : ''}`, true);
+                if (err.nodeId && targetCanvas.worldCanvas) {
+                    const el = Array.from(targetCanvas.worldCanvas.querySelectorAll('.bp-node'))
+                        .find(n => n.dataset.nodeId === err.nodeId || n.dataset.flowId === err.nodeId);
+                    el?.classList.add('bp-node--error');
+                }
+            }
+            return {
+                ok: false,
+                error: valRes.errors[0]?.message || 'Pre-execution validation failed',
+                validation: valRes
+            };
+        }
+    } catch (valErr) {
+        logToConsole(`[Validate WARN] Skipped pre-flight check: ${valErr?.message || valErr}`);
+    }
 
     // Phase 1
     const p1 = validateReverseEndToStart(targetCanvas);
@@ -715,5 +854,73 @@ export async function runThreePhaseStart(canvas) {
         return Promise.resolve();
     });
     await Promise.all(startTasks);
+    targetCanvas.worldCanvas.querySelectorAll('.bp-node').forEach(el => {
+        const entry = el.dataset.nodeId ? getNodeEntry(el.dataset.nodeId) : null;
+        if (entry) updateNodeLiveValueOverlays(entry);
+    });
     return { ok: true };
+}
+
+/**
+ * Surgical Block / Subgraph Execution: re-compiles only dirty definitions
+ * and runs starting cleanly from the selected node without full workspace reset.
+ */
+export async function runPartialFromNode(nodeId, canvas = null) {
+    const targetCanvas = canvas || canvasRef;
+    if (!nodeId || !targetCanvas) {
+        return { ok: false, error: 'Select a node first before Surgical Run.' };
+    }
+    const entry = getNodeEntry(nodeId);
+    if (!entry) {
+        return { ok: false, error: `Selected node [${nodeId}] is not active.` };
+    }
+    const data = typeof entry.getData === 'function' ? entry.getData() : {};
+    const dim = String(data?.dimension || 'coding').toLowerCase() === 'gpu' ? 'gpu' : 'coding';
+    const t0 = performance.now();
+    clearPausedState();
+
+    // Ensure dirty CodeNodes / sFuncs / GraphFuncs are compiled incrementally
+    const depCheck = await ensureNodesCompiledForCall({
+        dimension: dim,
+        targetKind: 'all'
+    });
+    if (depCheck && depCheck.ok === false) {
+        logToConsole(`[Surgical Run] [${nodeId}] dependency compile failed: ${depCheck.error || 'Unknown error'}`, true);
+        return depCheck;
+    }
+
+    // Re-declare non-signal dirty initializer if the selected node itself declares runtime state
+    if (typeof entry.declare === 'function') {
+        const decRes = await entry.declare();
+        if (decRes && decRes.ok === false) {
+            entry.element?.classList.add('bp-node--error');
+            logToConsole(`[Surgical Run] [${nodeId}] declare failed: ${decRes.error || 'Error'}`, true);
+            return decRes;
+        }
+        updateNodeLiveValueOverlays(entry);
+    }
+
+    const epoch = beginNewProgramRun();
+    const cycleId = nextCycleId();
+    logToConsole(`[Surgical Run] Running subgraph from [${nodeId}] (${data?.nodeType || 'node'}, dim=${dim})...`);
+
+    if (typeof entry.start === 'function') {
+        await entry.start({ sharedEpoch: epoch });
+    } else if (typeof entry.onSignal === 'function') {
+        await entry.onSignal('exec_in', {
+            runEpoch: epoch,
+            cycleId,
+            canvas: targetCanvas,
+            threadId: 'Surgical',
+            partial: true,
+            sourceNodeId: nodeId,
+            sourcePinName: 'exec_in',
+            sourcePinKind: 'signal',
+            targetPinName: 'exec_in'
+        });
+    }
+    updateNodeLiveValueOverlays(entry);
+    const ms = (performance.now() - t0).toFixed(2);
+    logToConsole(`[Surgical Run] [${nodeId}] completed in ${ms} ms.`);
+    return { ok: true, nodeId, elapsedMs: Number(ms) };
 }

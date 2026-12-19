@@ -100,6 +100,7 @@ export class ProjectPropertiesModal {
                             <button type="button" class="pref-nav-btn active" data-tab="sfunc">sFunc Includes</button>
                             <button type="button" class="pref-nav-btn" data-tab="builtin">Built-in Libs</button>
                             <button type="button" class="pref-nav-btn" data-tab="project">Project Folder</button>
+                            <button type="button" class="pref-nav-btn" data-tab="runtime">Runtime &amp; GPU</button>
                         </aside>
                         <section class="pref-content" id="prefContentArea"></section>
                     </div>
@@ -193,6 +194,14 @@ export class ProjectPropertiesModal {
         const projInp = document.getElementById('prefProjDirInput');
         if (projInp) {
             this.draft.projectDir = projInp.value.trim();
+        }
+        const pauseChk = document.getElementById('prefPauseOnExitCheck');
+        if (pauseChk) {
+            this.draft.pauseOnExit = Boolean(pauseChk.checked);
+        }
+        const autoResChk = document.getElementById('prefGpuAutoResizeCheck');
+        if (autoResChk) {
+            this.draft.gpuAutoResize = Boolean(autoResChk.checked);
         }
     }
 
@@ -417,6 +426,36 @@ export class ProjectPropertiesModal {
         }
 
         // Project Folder tab: automatically scans folder for .h / .hpp / .a / .lib files
+        if (this.activeTab === 'runtime') {
+            this.contentArea.innerHTML = `
+                <div class="pref-section-title">Standalone C++20 &amp; OpenCL Runtime Options</div>
+                <p class="pref-help">Control parity between live JIT execution, OpenCL strictness, and standalone compiled binaries.</p>
+                <div class="pref-list" style="padding:12px; display:flex; flex-direction:column; gap:12px;">
+                    <label style="display:flex; align-items:flex-start; gap:10px; cursor:pointer;">
+                        <input type="checkbox" id="prefPauseOnExitCheck" ${this.draft.pauseOnExit !== false ? 'checked' : ''}>
+                        <span>
+                            <strong>Pause Standalone EXE on Exit (<code>_getch()</code>)</strong><br>
+                            <span style="color:#94a3b8; font-size:12px;">When unchecked (or <code>pauseOnExit=false</code> / <code>--no-pause</code>), compiled binaries exit immediately for CI and headless automation.</span>
+                        </span>
+                    </label>
+                    <label style="display:flex; align-items:flex-start; gap:10px; cursor:pointer;">
+                        <input type="checkbox" id="prefGpuAutoResizeCheck" ${this.draft.gpuAutoResize ? 'checked' : ''}>
+                        <span>
+                            <strong>Allow Legacy GPU MatMul Auto-Resize</strong><br>
+                            <span style="color:#94a3b8; font-size:12px;">Disabled by default so shape mismatches fail loudly with explicit dimension errors instead of mutating buffers.</span>
+                        </span>
+                    </label>
+                </div>
+            `;
+            document.getElementById('prefPauseOnExitCheck')?.addEventListener('change', (e) => {
+                this.draft.pauseOnExit = Boolean(e.target.checked);
+            });
+            document.getElementById('prefGpuAutoResizeCheck')?.addEventListener('change', (e) => {
+                this.draft.gpuAutoResize = Boolean(e.target.checked);
+            });
+            return;
+        }
+
         const foundHeaders = this.scannedFolder.headers || [];
         const foundLibs = this.scannedFolder.libs || [];
         const foundHtml = (foundHeaders.length === 0 && foundLibs.length === 0)

@@ -223,7 +223,7 @@ export class WorkspaceTabManager {
         const preferredId = this.lastActiveByDim[nextDim];
         const targetTab = dimTabs.find(t => t.id === preferredId) || dimTabs[0] || null;
         if (targetTab) {
-            await this.switchTab(targetTab.id);
+            await this.switchTab(targetTab.id, { skipCapture: true });
             return targetTab;
         }
 
@@ -305,7 +305,9 @@ export class WorkspaceTabManager {
     async captureActiveSnapshot() {
         const cur = this.getActiveTab();
         if (!cur) return null;
-        const bundle = await serializeCanvasToFlowFiles(this.canvas);
+        const bundle = await serializeCanvasToFlowFiles(this.canvas, {
+            dimension: cur.dimension || this.activeDimension || 'coding'
+        });
         cur.snapshot = bundle;
         const curSig = structuralSignature(bundle);
         cur.dirty = cur.dir ? (curSig !== cur.savedSig) : (cur.dirty || bundle.nodesCount > 0 || bundle.wiresCount > 0);
@@ -394,14 +396,16 @@ export class WorkspaceTabManager {
         }
     }
 
-    async switchTab(tabId) {
+    async switchTab(tabId, { skipCapture = false } = {}) {
         if (this.busy || tabId === this.activeTabId) return;
         const target = this.tabs.find(t => t.id === tabId);
         if (!target) return;
 
         this.busy = true;
         try {
-            await this.captureActiveSnapshot();
+            if (!skipCapture) {
+                await this.captureActiveSnapshot();
+            }
             this.getKbdNav()?.resetWorkspaceNav?.();
             clearPausedState();
 
@@ -540,11 +544,12 @@ export class WorkspaceTabManager {
         if (dim !== this.activeDimension) {
             logToConsole(`Opened ${dim.toUpperCase()} workshop kept under ${dim.toUpperCase()} dimension — switch via top button to view it.`);
         }
-        const bundle = await serializeCanvasToFlowFiles(this.canvas);
-        if (cur && !cur.dir && !cur.dirty) {
+        const bundle = await serializeCanvasToFlowFiles(this.canvas, { dimension: dim });
+        if (cur && !cur.dir && !cur.dirty && (cur.dimension || this.activeDimension) === dim) {
             cur.title = meta.title;
             cur.dir = normalizePath(res.dir);
             cur.subfolder = meta.subfolder;
+            cur.dimension = dim;
             cur.isDebugCache = meta.isDebugCache;
             cur.dirty = false;
             cur.savedSig = structuralSignature(bundle);
@@ -558,6 +563,7 @@ export class WorkspaceTabManager {
             title: meta.title,
             dir: normalizePath(res.dir),
             subfolder: meta.subfolder,
+            dimension: dim,
             isDebugCache: meta.isDebugCache,
             dirty: false,
             savedSig: structuralSignature(bundle),
@@ -623,21 +629,23 @@ export class WorkspaceTabManager {
         const targetSaveDir = forceBrowse ? '' : (explicitDir || cur.dir || cur.plannedDir || fallbackSpaceDir || '');
         const res = await saveWorkspaceProject(this.canvas, {
             forceBrowse,
-            targetDir: targetSaveDir
+            targetDir: targetSaveDir,
+            dimension: dim
         });
         if (!res?.ok) return res;
 
         const ws = getWorkspaceState();
         const savedDir = normalizePath(res.dir);
         const meta = splitSubfolderAndName(savedDir, ws.cacheDir);
-        const bundle = await serializeCanvasToFlowFiles(this.canvas);
+        const resolvedDim = meta.isDebugCache ? (cur.dimension || this.activeDimension) : meta.dimension;
+        const bundle = await serializeCanvasToFlowFiles(this.canvas, { dimension: resolvedDim });
         cur.dir = savedDir;
         cur.plannedDir = '';
         if (!meta.isDebugCache || cur.isDebugCache) {
             cur.title = meta.title;
         }
         cur.subfolder = meta.subfolder;
-        cur.dimension = meta.isDebugCache ? (cur.dimension || this.activeDimension) : meta.dimension;
+        cur.dimension = resolvedDim;
         cur.isDebugCache = meta.isDebugCache;
         cur.dirty = false;
         cur.savedSig = structuralSignature(bundle);
@@ -653,10 +661,11 @@ export class WorkspaceTabManager {
         const ws = getWorkspaceState();
         let savedCount = 0;
         for (const tab of this.tabs) {
-            const targetDir = tab.dir || tab.plannedDir || (ws.mode === 'debug' ? ws.cacheDir : '');
+            const tabDim = tab.dimension || 'coding';
+            const targetDir = tab.dir || tab.plannedDir || ((ws.mode === 'debug' && tab.isDebugCache && tabDim === 'coding') ? ws.cacheDir : '');
             if (!targetDir) continue;
             const bundle = tab.id === this.activeTabId
-                ? await serializeCanvasToFlowFiles(this.canvas)
+                ? await serializeCanvasToFlowFiles(this.canvas, { dimension: tabDim })
                 : tab.snapshot;
             if (!bundle) continue;
             const res = await saveWorkspaceBundleToDir(bundle, {
@@ -683,7 +692,9 @@ export class WorkspaceTabManager {
         if (match.id === this.activeTabId) {
             const loaded = await loadWorkspaceProject(this.canvas, { targetDir: dir, browseIfRelease: false });
             if (loaded?.ok) {
-                const bundle = await serializeCanvasToFlowFiles(this.canvas);
+                const bundle = await serializeCanvasToFlowFiles(this.canvas, {
+                    dimension: match.dimension || this.activeDimension || 'coding'
+                });
                 match.snapshot = bundle;
                 match.savedSig = structuralSignature(bundle);
                 match.dirty = false;
@@ -697,6 +708,51 @@ export class WorkspaceTabManager {
             return true;
         }
         return false;
+    }
+
+    async applyLiveUpdateFromDisk(updateObj) {
+        if (!updateObj?.dir || this.busy) return false;
+        const match = this.findTabByDir(updateObj.dir);
+        if (!match) return false;
+
+        const defs = updateObj.definitions || '';
+        const graph = updateObj.graph || '';
+        const layout = updateObj.layout || '';
+
+        if (match.id === this.activeTabId) {
+            this.busy = true;
+            try {
+                this.getKbdNav()?.resetWorkspaceNav?.();
+                clearPausedState();
+                await clearAndReconstructFromFlowFiles({ definitions: defs, graph, layout }, this.canvas, { resetRuntime: true });
+                const bundle = await serializeCanvasToFlowFiles(this.canvas, {
+                    dimension: match.dimension || this.activeDimension || 'coding'
+                });
+                match.snapshot = bundle;
+                match.savedSig = structuralSignature(bundle);
+                match.dirty = false;
+                const firstNode = this.canvas.worldCanvas.querySelector('.bp-node');
+                if (firstNode) this.getKbdNav()?.selectNode(firstNode);
+                this.render();
+                this.onActiveChanged?.(match);
+                return true;
+            } finally {
+                this.busy = false;
+            }
+        } else {
+            const nextSnap = {
+                defs,
+                graph,
+                layout,
+                nodesCount: (graph.match(/^@node\s+/gm) || []).length,
+                wiresCount: 0
+            };
+            match.snapshot = nextSnap;
+            match.savedSig = structuralSignature(nextSnap);
+            match.dirty = false;
+            this.render();
+            return true;
+        }
     }
 
     renameOpenTabByDir(oldDir, newDir, newName) {

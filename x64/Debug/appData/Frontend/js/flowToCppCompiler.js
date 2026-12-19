@@ -55,7 +55,9 @@ export function parseKeyValuePairs(str) {
             }
             val = unqAttr(s.slice(start, i));
             if (i < n && s[i] === '"') i++;
-        } else if (s[i] === '(') {
+        } else if (s[i] === '(' || s[i] === '[' || s[i] === '{') {
+            const openCh = s[i];
+            const closeCh = openCh === '(' ? ')' : (openCh === '[' ? ']' : '}');
             const start = i;
             let depth = 0;
             let inQ = false;
@@ -71,10 +73,10 @@ export function parseKeyValuePairs(str) {
                         inQ = true;
                         qChar = ch;
                         i++;
-                    } else if (ch === '(') {
+                    } else if (ch === openCh) {
                         depth++;
                         i++;
-                    } else if (ch === ')') {
+                    } else if (ch === closeCh) {
                         depth--;
                         i++;
                         if (depth === 0) break;
@@ -228,10 +230,33 @@ function normalizeIncludeDirective(rawLib) {
     return `#include <${stripped}>`;
 }
 
+function isSyncFlagLine(trimmed) {
+    const low = String(trimmed || '').trim().toLowerCase();
+    return low === 'update' || low === 'updated' ||
+        low === '# update' || low === '# updated' ||
+        low === '@update' || low === '@updated' ||
+        low === '@flow-sync update' || low === '@flow-sync updated';
+}
+
+function readBlockHeaderName(rest) {
+    const t = String(rest || '').trim();
+    if (t.startsWith('"')) {
+        let i = 1;
+        while (i < t.length) {
+            if (t[i] === '\\' && i + 1 < t.length) { i += 2; continue; }
+            if (t[i] === '"') break;
+            i++;
+        }
+        return unqAttr(t.slice(1, i));
+    }
+    return t.split(/\s+/)[0] || '';
+}
+
 function parseFlowBundleRaw(defsText, graphText) {
     const defs = {
         globalScope: 1,
         dimension: 'coding',
+        pauseOnExit: undefined,
         spaces: [],
         structs: [],
         includes: new Map(),
@@ -245,13 +270,19 @@ function parseFlowBundleRaw(defsText, graphText) {
     for (const rawLine of String(defsText || '').replace(/\r\n/g, '\n').split('\n')) {
         const trimmed = rawLine.trim();
         if (!block) {
-            if (!trimmed || trimmed.startsWith('#')) continue;
+            if (!trimmed || trimmed.startsWith('#') || isSyncFlagLine(trimmed)) continue;
             if (trimmed.startsWith('@flow-meta')) {
                 const kv = parseKeyValuePairs(trimmed);
                 if (kv.dimension) defs.dimension = kv.dimension;
+                if (kv.pauseOnExit !== undefined) {
+                    defs.pauseOnExit = String(kv.pauseOnExit).toLowerCase() !== 'false' && kv.pauseOnExit !== '0';
+                }
+            } else if (trimmed.startsWith('@pauseOnExit')) {
+                const rest = trimmed.slice(12).trim().toLowerCase();
+                defs.pauseOnExit = (rest !== 'false' && rest !== '0');
             } else if (trimmed.startsWith('@space ')) {
                 const rest = trimmed.slice(7).trim();
-                const spName = rest.split(/\s+/)[0];
+                const spName = readBlockHeaderName(rest);
                 const kv = parseKeyValuePairs(rest);
                 block = { kind: 'space', item: { name: spName, scope: parseInt(kv.scope || '1', 10) || 0, vars: [] } };
             } else if (trimmed.startsWith('@include ')) {
@@ -259,17 +290,17 @@ function parseFlowBundleRaw(defsText, graphText) {
                 if (m) defs.includes.set(m[1], unqAttr(m[2].slice(1, -1)));
             } else if (trimmed.startsWith('@code ')) {
                 const rest = trimmed.slice(6).trim();
-                const name = rest.split(/\s+/)[0];
+                const name = readBlockHeaderName(rest);
                 const kv = parseKeyValuePairs(rest);
-                block = { kind: 'code', item: { name, scope: parseInt(kv.scope || '1', 10) || 0, priority: kv.priority || '', dim: kv.dim || 'coding', lines: [] } };
+                block = { kind: 'code', item: { name: kv.name || name, scope: parseInt(kv.scope || '1', 10) || 0, priority: kv.priority || '', dim: kv.dim || 'coding', lines: [] } };
             } else if (trimmed.startsWith('@struct ')) {
                 const rest = trimmed.slice(8).trim();
-                const sName = rest.split(/\s+/)[0];
+                const sName = readBlockHeaderName(rest);
                 const kv = parseKeyValuePairs(rest);
                 block = { kind: 'struct', item: { name: sName, dim: kv.dim || 'coding', fields: [] } };
             } else if (trimmed.startsWith('@sfunc ')) {
                 const rest = trimmed.slice(7).trim();
-                const name = rest.split(/\s+/)[0];
+                const name = readBlockHeaderName(rest);
                 const kv = parseKeyValuePairs(rest);
                 block = {
                     kind: 'sfunc',
@@ -287,7 +318,7 @@ function parseFlowBundleRaw(defsText, graphText) {
                 };
             } else if (trimmed.startsWith('@inline ')) {
                 const rest = trimmed.slice(8).trim();
-                const id = rest.split(/\s+/)[0];
+                const id = readBlockHeaderName(rest);
                 const kv = parseKeyValuePairs(rest);
                 block = {
                     kind: 'inline',
@@ -304,7 +335,7 @@ function parseFlowBundleRaw(defsText, graphText) {
                 };
             } else if (trimmed.startsWith('@graphfunc ')) {
                 const rest = trimmed.slice(11).trim();
-                const id = rest.split(/\s+/)[0];
+                const id = readBlockHeaderName(rest);
                 block = { kind: 'graphfunc', item: { id, nodes: [], wires: [] } };
             }
         } else {
@@ -314,7 +345,24 @@ function parseFlowBundleRaw(defsText, graphText) {
                 else if (block.kind === 'code') defs.codeNodes.push({ ...block.item, code: block.item.lines.join('\n') });
                 else if (block.kind === 'sfunc') defs.sFuncs.push({ ...block.item, code: block.item.lines.join('\n') });
                 else if (block.kind === 'inline') defs.inlines.set(block.item.id, { ...block.item, code: block.item.lines.join('\n') });
-                else if (block.kind === 'graphfunc') defs.graphFuncs.set(block.item.id, block.item);
+                else if (block.kind === 'graphfunc') {
+                    // Normalize bare child IDs inside @graphfunc (allow omitting <areaId>__ prefix)
+                    const prefix = `${block.item.id}__`;
+                    const rawIds = new Set(block.item.nodes.map(n => n.id));
+                    const resolveChildId = (id) => {
+                        if (id === '__entry__' || id === '__end__') return id;
+                        if (rawIds.has(id)) return id.startsWith(prefix) ? id : `${prefix}${id}`;
+                        if (!id.startsWith(prefix) && rawIds.has(`${prefix}${id}`)) return `${prefix}${id}`;
+                        return id;
+                    };
+                    block.item.nodes = block.item.nodes.map(n => ({ ...n, id: resolveChildId(n.id) }));
+                    block.item.wires = block.item.wires.map(w => ({
+                        ...w,
+                        srcNode: resolveChildId(w.srcNode),
+                        dstNode: resolveChildId(w.dstNode)
+                    }));
+                    defs.graphFuncs.set(block.item.id, block.item);
+                }
                 block = null;
             } else if (block.kind === 'struct') {
                 if (trimmed.startsWith('@field ')) {
@@ -364,7 +412,7 @@ function parseFlowBundleRaw(defsText, graphText) {
     let inWires = false;
     for (const rawLine of String(graphText || '').replace(/\r\n/g, '\n').split('\n')) {
         const line = rawLine.trim();
-        if (!line || line.startsWith('#') || line.startsWith('@flow-meta')) continue;
+        if (!line || line.startsWith('#') || line.startsWith('@flow-meta') || isSyncFlagLine(line)) continue;
         if (line === '@wires') { inWires = true; continue; }
         if (line === '@end') { inWires = false; continue; }
         if (inWires) {
@@ -586,9 +634,15 @@ export function compileFlowBundleToCpp({
     graph = '',
     projectConfig = {},
     canvas = null,
-    targetName = 'FlowProgram'
+    targetName = 'FlowProgram',
+    pauseOnExit = undefined
 } = {}) {
     const { defs, nodes, wires } = parseFlowBundleRaw(definitions, graph);
+    const shouldPause = pauseOnExit !== undefined
+        ? Boolean(pauseOnExit)
+        : (defs.pauseOnExit !== undefined
+            ? Boolean(defs.pauseOnExit)
+            : (projectConfig.pauseOnExit !== false));
 
     // Fallback: merge any live coding definitions mounted on canvas if omitted from bundle defs
     if (canvas?.worldCanvas) {
@@ -657,7 +711,9 @@ export function compileFlowBundleToCpp({
         '#include <thread>',
         '#include <mutex>',
         '#include <atomic>',
-        '#include <cassert>'
+        '#include <cassert>',
+        '#include <stdexcept>',
+        '#include <type_traits>'
     ]);
     const addIncludesList = (rawList) => {
         for (const tok of String(rawList || '').split(/[,\s;]+/)) {
@@ -922,7 +978,10 @@ export function compileFlowBundleToCpp({
     };
 
     // Function registry tracking declarations (Section 3) vs bodies (Section 5)
-    const moduleTypeDecls = [];
+    const moduleTypeDecls = [
+        `template <typename A, typename B>\ninline auto __flow_div(A x, B y) {\n    if (y == 0) throw std::runtime_error("Division by zero");\n    return x / y;\n}`,
+        `template <typename A, typename B>\ninline auto __flow_mod(A x, B y) {\n    if (y == 0) throw std::runtime_error("Modulo by zero");\n    if constexpr (std::is_integral_v<A> && std::is_integral_v<B>) {\n        return x % y;\n    } else {\n        return std::fmod(static_cast<double>(x), static_cast<double>(y));\n    }\n}`
+    ];
     for (const sDef of sortedStructs) {
         const lines = [`struct ${sDef.name} {`];
         for (const f of sDef.fields) {
@@ -939,6 +998,7 @@ export function compileFlowBundleToCpp({
         'int Substract(int x, int y);',
         'int Multiply(int x, int y);',
         'int Divide(int x, int y);',
+        'int Modulo(int x, int y);',
         'std::string Print(const std::string& text);',
         'std::string Print(const char* text);',
         'std::string Print(double val);',
@@ -949,7 +1009,8 @@ export function compileFlowBundleToCpp({
         `int Addition(int x, int y) {\n    return x + y;\n}`,
         `int Substract(int x, int y) {\n    return x - y;\n}`,
         `int Multiply(int x, int y) {\n    return x * y;\n}`,
-        `int Divide(int x, int y) {\n    return (y != 0) ? (x / y) : 0;\n}`,
+        `int Divide(int x, int y) {\n    if (y == 0) throw std::runtime_error("Division by zero");\n    return x / y;\n}`,
+        `int Modulo(int x, int y) {\n    if (y == 0) throw std::runtime_error("Modulo by zero");\n    return x % y;\n}`,
         `std::string Print(const std::string& text) {\n    std::cout << text << std::endl;\n    return text;\n}`,
         `std::string Print(const char* text) {\n    std::string s = text ? text : "";\n    std::cout << s << std::endl;\n    return s;\n}`,
         `std::string Print(double val) {\n    std::ostringstream oss;\n    oss << val;\n    std::cout << oss.str() << std::endl;\n    return oss.str();\n}`,
@@ -1379,7 +1440,7 @@ export function compileFlowBundleToCpp({
                     const cArg = callArgs[0] || 'matC';
                     const aArg = callArgs[1] || 'matA';
                     const bArg = callArgs[2] || 'matB';
-                    lines.push(`${indent}assert(!${aArg}.empty() && !${bArg}.empty() && !${aArg}[0].empty() && ${aArg}[0].size() == ${bArg}.size() && "MatMul dimension mismatch");`);
+                    lines.push(`${indent}if (${aArg}.empty() || ${bArg}.empty() || ${aArg}[0].empty() || ${aArg}[0].size() != ${bArg}.size()) throw std::runtime_error("MatMul dimension mismatch");`);
                     lines.push(`${indent}${cArg}.assign(${aArg}.size(), std::vector<double>(${bArg}[0].size(), 0.0));`);
                     lines.push(`${indent}for (size_t __r = 0; __r < ${aArg}.size(); ++__r) {`);
                     lines.push(`${indent}    for (size_t __c = 0; __c < ${bArg}[0].size(); ++__c) {`);
@@ -1497,16 +1558,18 @@ export function compileFlowBundleToCpp({
 
     out.push(`// === 1. Total Includes ===`);
     for (const inc of includeSet) out.push(inc);
-    out.push(`#if defined(_WIN32)`);
-    out.push(`#include <conio.h>`);
-    out.push(`#if defined(_MSC_VER) && !defined(getch)`);
-    out.push(`#define getch _getch`);
-    out.push(`#endif`);
-    out.push(`#else`);
-    out.push(`#include <termios.h>`);
-    out.push(`#include <unistd.h>`);
-    out.push(`inline int getch() { struct termios o{}, n{}; tcgetattr(0, &o); n = o; n.c_lflag &= ~(ICANON | ECHO); tcsetattr(0, TCSANOW, &n); int c = getchar(); tcsetattr(0, TCSANOW, &o); return c; }`);
-    out.push(`#endif`);
+    if (shouldPause) {
+        out.push(`#if defined(_WIN32)`);
+        out.push(`#include <conio.h>`);
+        out.push(`#if defined(_MSC_VER) && !defined(getch)`);
+        out.push(`#define getch _getch`);
+        out.push(`#endif`);
+        out.push(`#else`);
+        out.push(`#include <termios.h>`);
+        out.push(`#include <unistd.h>`);
+        out.push(`inline int getch() { struct termios o{}, n{}; tcgetattr(0, &o); n = o; n.c_lflag &= ~(ICANON | ECHO); tcsetattr(0, TCSANOW, &n); int c = getchar(); tcsetattr(0, TCSANOW, &o); return c; }`);
+        out.push(`#endif`);
+    }
     out.push(``);
 
     if (moduleTypeDecls.length > 0) {
@@ -1552,8 +1615,10 @@ export function compileFlowBundleToCpp({
     if (usesThreads) {
         out.push(`    for (auto& __th : __flow_threads) { if (__th.joinable()) __th.join(); }`);
     }
-    out.push(`    std::cout << "\\nPress any key to exit...";`);
-    out.push(`    getch();`);
+    if (shouldPause) {
+        out.push(`    std::cout << "\\nPress any key to exit...";`);
+        out.push(`    getch();`);
+    }
     out.push(`    return 0;`);
     out.push(`}`);
     out.push(``);

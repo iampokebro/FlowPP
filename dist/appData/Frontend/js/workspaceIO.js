@@ -9,6 +9,7 @@ import { pushStructToBackend, syncStructsFromBackend, upsertStructDef } from './
 import { getFullAstCache, getProjectConfig } from './projectRegistry.js';
 import { logToConsole } from './consoleDock.js';
 import { parseKeyValuePairs, parseArgsList } from './flowToCppCompiler.js';
+import { computeAutoLayoutPositions, needsAutoLayout } from './autoLayout.js';
 import {
     buildInitializerNode,
     buildFunctionCallNode,
@@ -140,9 +141,12 @@ export async function readFlowFile(dir, fileName) {
 }
 
 export async function writeFlowFile(dir, fileName, content) {
-    const res = await fetch(
-        `app://func?Call=ws&CMD=writeFlowFile&Dir=${encodeURIComponent(dir || '')}&File=${encodeURIComponent(fileName)}&Content=${encodeURIComponent(content ?? '')}`
-    );
+    const body = `Call=ws&CMD=writeFlowFile&Dir=${encodeURIComponent(dir || '')}&File=${encodeURIComponent(fileName)}&Content=${encodeURIComponent(content ?? '')}`;
+    const res = await fetch('app://func?Call=ws&CMD=writeFlowFile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body
+    });
     return JSON.parse((await res.text()).trim());
 }
 
@@ -167,6 +171,34 @@ function qAttr(val) {
         .replace(/\r/g, '\\r')
         .replace(/\n/g, '\\n');
     return `"${s}"`;
+}
+
+function isSyncFlagLine(trimmed) {
+    const low = String(trimmed || '').trim().toLowerCase();
+    return low === 'update' || low === 'updated' ||
+        low === '# update' || low === '# updated' ||
+        low === '@update' || low === '@updated' ||
+        low === '@flow-sync update' || low === '@flow-sync updated';
+}
+
+function formatBlockHeaderName(raw) {
+    const s = String(raw || '').trim();
+    if (!s || /[\s"=()[\]{}]/.test(s)) return qAttr(s);
+    return s;
+}
+
+function readBlockHeaderName(rest) {
+    const t = String(rest || '').trim();
+    if (t.startsWith('"')) {
+        let i = 1;
+        while (i < t.length) {
+            if (t[i] === '\\' && i + 1 < t.length) { i += 2; continue; }
+            if (t[i] === '"') break;
+            i++;
+        }
+        return unqAttr(t.slice(1, i));
+    }
+    return t.split(/\s+/)[0] || '';
 }
 
 function unqAttr(raw) {
@@ -223,9 +255,10 @@ function serializeSingleNodeRecord({
     if (nType === 'codeNode') {
         const cname = data.name || 'CustomModule';
         const cdim = data.dimension === 'gpu' ? 'gpu' : 'coding';
-        if (!seenCodeNodes.has(cname)) {
-            seenCodeNodes.add(cname);
-            defsLines.push(`@code ${cname} scope=${data.scopeId ?? 1} priority=${qAttr(data.priority || '')} dim=${cdim}`);
+        const cnKey = `${cdim}:${cname}`;
+        if (!seenCodeNodes.has(cnKey)) {
+            seenCodeNodes.add(cnKey);
+            defsLines.push(`@code ${formatBlockHeaderName(cname)} scope=${data.scopeId ?? 1} priority=${qAttr(data.priority || '')} dim=${cdim}`);
             if (data.code) defsLines.push(data.code);
             defsLines.push(`@end`, ``);
         }
@@ -233,9 +266,10 @@ function serializeSingleNodeRecord({
     } else if (nType === 'funcInit') {
         const fname = data.fName || '';
         const fdim = data.dimension === 'gpu' ? 'gpu' : 'coding';
-        if (fname && !seenSFuncs.has(fname)) {
-            seenSFuncs.add(fname);
-            defsLines.push(`@sfunc ${fname} group=${qAttr(data.fGroup || '')} ret=${qAttr(data.rType || 'void')} scope=${data.scopeId ?? 1} priority=${qAttr(data.priority || '')} imports=${qAttr(data.imports || '')} dim=${fdim}`);
+        const sfKey = `${fdim}:${fname}`;
+        if (fname && !seenSFuncs.has(sfKey)) {
+            seenSFuncs.add(sfKey);
+            defsLines.push(`@sfunc ${formatBlockHeaderName(fname)} group=${qAttr(data.fGroup || '')} ret=${qAttr(data.rType || 'void')} scope=${data.scopeId ?? 1} priority=${qAttr(data.priority || '')} imports=${qAttr(data.imports || '')} dim=${fdim}`);
             if (data.code) defsLines.push(data.code);
             defsLines.push(`@end`, ``);
         }
@@ -243,9 +277,10 @@ function serializeSingleNodeRecord({
     } else if (nType === 'structDef') {
         const sname = data.structName || 'MyStruct';
         const sdim = data.dimension === 'gpu' ? 'gpu' : 'coding';
-        if (sname && !seenStructs?.has(sname)) {
-            seenStructs?.add(sname);
-            defsLines.push(`@struct ${sname} dim=${sdim}`);
+        const stKey = `${sdim}:${sname}`;
+        if (sname && !seenStructs?.has(stKey)) {
+            seenStructs?.add(stKey);
+            defsLines.push(`@struct ${formatBlockHeaderName(sname)} dim=${sdim}`);
             for (const f of (data.fields || [])) {
                 defsLines.push(`  @field ${f.name} type=${qAttr(f.type || 'double')} elemType=${qAttr(f.elemType || '')} val=${qAttr(f.value ?? '')} rows=${f.rows ?? 3} cols=${f.cols ?? 4}`);
             }
@@ -254,7 +289,7 @@ function serializeSingleNodeRecord({
         graphLines.push(`${linePrefix} ${nid} : StructDef ref=${qAttr(sname)} dim=${sdim} -> ()`);
     } else if (nType === 'structUse') {
         const udim = data.dimension === 'gpu' ? 'gpu' : 'coding';
-        graphLines.push(`${linePrefix} ${nid} : UseStruct parent=${qAttr(data.parentStruct || '')} name=${qAttr(data.instanceName || '')} space=${qAttr(data.spaceName || 'Global')} scopeId=${data.scopeId ?? 1} overrides=${qAttr(JSON.stringify(data.overrides || {}))} dim=${udim} -> ${outSig}`);
+        graphLines.push(`${linePrefix} ${nid} : UseStruct parent=${qAttr(data.parentStruct || '')} name=${qAttr(data.instanceName || '')} space=${qAttr(data.spaceName || 'Global')} scopeId=${data.scopeId ?? 1} overrides=${JSON.stringify(data.overrides || {})} dim=${udim} -> ${outSig}`);
     } else if (nType === 'lineInstruction') {
         const ldim = data.dimension === 'gpu' ? 'gpu' : 'coding';
         defsLines.push(`@inline ${nid} space=${qAttr(data.scope || (ldim === 'gpu' ? 'GPU' : 'Global'))} scope=${data.scopeId ?? 1} rType=${qAttr(data.rType || 'void')} imports=${qAttr(data.imports || '')} priority=${qAttr(data.priority || '')} dim=${ldim}`);
@@ -315,7 +350,7 @@ function serializeSingleNodeRecord({
             defsLines.push(`@end`, ``);
         }
         graphLines.push(
-            `${linePrefix} ${nid} : GraphFuncArea fnName=${qAttr(data.fnName || 'graphFn')} dim=${gdim} scope=${data.scopeId ?? 1} width=${data.width ?? 760} height=${data.height ?? 440} min=${data.minimized ? 'true' : 'false'} compiled=${data.compiled ? 'true' : 'false'} entryX=${Math.round(data.entryPos?.x ?? 24)} entryY=${Math.round(data.entryPos?.y ?? 34)} endX=${Math.round(data.endPos?.x ?? 475)} endY=${Math.round(data.endPos?.y ?? 34)} params=${qAttr(JSON.stringify(data.params || []))} outputs=${qAttr(JSON.stringify(data.outputs || []))} -> ()`
+            `${linePrefix} ${nid} : GraphFuncArea fnName=${qAttr(data.fnName || 'graphFn')} dim=${gdim} scope=${data.scopeId ?? 1} width=${data.width ?? 760} height=${data.height ?? 440} min=${data.minimized ? 'true' : 'false'} compiled=${data.compiled ? 'true' : 'false'} entryX=${Math.round(data.entryPos?.x ?? 24)} entryY=${Math.round(data.entryPos?.y ?? 34)} endX=${Math.round(data.endPos?.x ?? 475)} endY=${Math.round(data.endPos?.y ?? 34)} params=${JSON.stringify(data.params || [])} outputs=${JSON.stringify(data.outputs || [])} -> ()`
         );
     } else if (nType === 'graphFuncCall') {
         const argsStr = Array.isArray(data.args) ? `(${data.args.map(qAttr).join(', ')})` : '()';
@@ -402,33 +437,50 @@ function serializeSingleNodeRecord({
 }
 
 export async function serializeCanvasToFlowFiles(canvas, { dimension = '' } = {}) {
+    window.dispatchEvent(new CustomEvent('flowpp:exit-fullscreen'));
     await fetchVarSpaces();
-    const spaces = getCachedVarSpaces();
-    const incGroups = getRegisteredIncludeGroups();
+    const spaceOrder = (name) => (name === 'Global' ? 0 : (name === 'GPU' ? 1 : 2));
+    const spaces = [...getCachedVarSpaces()].sort((a, b) => {
+        const oa = spaceOrder(a?.Name);
+        const ob = spaceOrder(b?.Name);
+        if (oa !== ob) return oa - ob;
+        return String(a?.Name || '').localeCompare(String(b?.Name || ''));
+    });
+    const incGroups = [...getRegisteredIncludeGroups()].sort((a, b) =>
+        String(a?.name || '').localeCompare(String(b?.name || ''))
+    );
     const sfuncs = getRegisteredSFuncs();
     const nodeEls = Array.from(canvas.worldCanvas.querySelectorAll('.bp-node'))
         .filter(el => el.closest('.world-canvas') === canvas.worldCanvas);
     const globalScope = getGlobalScope();
     const resolvedDim = (dimension || document.body?.dataset?.dimension || 'coding') === 'gpu' ? 'gpu' : 'coding';
+    const projCfg = getProjectConfig();
+    const pauseFlag = projCfg?.pauseOnExit === false ? ' pauseOnExit=false' : '';
 
     const defsLines = [
-        `@flow-meta type=definitions version=1 globalScope=${globalScope} dimension=${resolvedDim}`,
+        `updated`,
+        `@flow-meta type=definitions version=1 globalScope=${globalScope} dimension=${resolvedDim}${pauseFlag}`,
         ``
     ];
     const graphLines = [
+        `updated`,
         `@flow-meta type=graph version=1`,
         ``
     ];
     const layoutLines = [
+        `updated`,
         `@flow-meta type=layout version=1`,
         `@viewport panX=${Math.round(canvas.panX * 100) / 100} panY=${Math.round(canvas.panY * 100) / 100} zoom=${Math.round(canvas.zoom * 1000) / 1000} globalScope=${globalScope}`,
         ``
     ];
 
-    // 1. Variable Spaces
+    // 1. Variable Spaces (canonical sorted order for clean diffs)
     for (const sp of spaces) {
-        defsLines.push(`@space ${sp.Name} scope=${sp.ScopeId ?? (sp.Global ? 0 : 1)}`);
-        for (const v of (sp.Variables || [])) {
+        defsLines.push(`@space ${formatBlockHeaderName(sp.Name)} scope=${sp.ScopeId ?? (sp.Global ? 0 : 1)}`);
+        const varsSorted = [...(sp.Variables || [])].sort((a, b) =>
+            String(a?.Name || '').localeCompare(String(b?.Name || ''))
+        );
+        for (const v of varsSorted) {
             const extraMeta = (v.Type === 'array' || v.Type === 'vector' || v.Type === 'matrix')
                 ? ` elemType=${qAttr(v.ElemType || 'double')} rows=${v.Rows ?? 1} cols=${v.Cols ?? 0}`
                 : '';
@@ -449,9 +501,13 @@ export async function serializeCanvasToFlowFiles(canvas, { dimension = '' } = {}
     const nodeIdMap = new Map();
     let fallbackSeq = 0;
 
-    for (const nodeEl of nodeEls) {
+    const sortedEntries = nodeEls.map(nodeEl => {
         const nid = nodeEl.dataset.nodeId || `node_${++fallbackSeq}`;
         nodeIdMap.set(nodeEl, nid);
+        return { nodeEl, nid };
+    }).sort((a, b) => a.nid.localeCompare(b.nid));
+
+    for (const { nodeEl, nid } of sortedEntries) {
         serializeSingleNodeRecord({
             nodeEl,
             nid,
@@ -464,9 +520,9 @@ export async function serializeCanvasToFlowFiles(canvas, { dimension = '' } = {}
         });
     }
 
-    // 3. Pin-to-pin wires
+    // 3. Pin-to-pin wires (deterministic sorted order)
     graphLines.push(``, `@wires`);
-    let wiresCount = 0;
+    const wireLines = [];
     for (const w of canvas.wires) {
         if (!w.outPin?.isConnected || !w.inPin?.isConnected) continue;
         const srcEl = w.outPin.closest('.bp-node');
@@ -476,10 +532,11 @@ export async function serializeCanvasToFlowFiles(canvas, { dimension = '' } = {}
         const srcPin = w.outPin.dataset.pinName || 'out';
         const dstPin = w.inPin.dataset.pinName || 'in';
         if (srcId && dstId) {
-            graphLines.push(`${srcId}.${srcPin} -> ${dstId}.${dstPin}`);
-            wiresCount++;
+            wireLines.push(`${srcId}.${srcPin} -> ${dstId}.${dstPin}`);
         }
     }
+    wireLines.sort((a, b) => a.localeCompare(b));
+    graphLines.push(...wireLines);
     graphLines.push(`@end`);
 
     return {
@@ -487,7 +544,7 @@ export async function serializeCanvasToFlowFiles(canvas, { dimension = '' } = {}
         graph: graphLines.join('\n'),
         layout: layoutLines.join('\n'),
         nodesCount: nodeEls.length,
-        wiresCount
+        wiresCount: wireLines.length
     };
 }
 
@@ -499,14 +556,14 @@ function parseDefinitionsFlow(text) {
     for (const line of lines) {
         const trimmed = line.trim();
         if (!block) {
-            if (!trimmed || trimmed.startsWith('#')) continue;
+            if (!trimmed || trimmed.startsWith('#') || isSyncFlagLine(trimmed)) continue;
             if (trimmed.startsWith('@flow-meta')) {
                 const kv = parseKeyValuePairs(trimmed);
                 if (kv.globalScope !== undefined) result.globalScope = clampScope(kv.globalScope, 1);
                 if (kv.dimension === 'gpu' || kv.dimension === 'coding') result.dimension = kv.dimension;
             } else if (trimmed.startsWith('@space ')) {
                 const rest = trimmed.slice(7).trim();
-                const spName = rest.split(/\s+/)[0];
+                const spName = readBlockHeaderName(rest);
                 const kv = parseKeyValuePairs(rest);
                 block = { kind: 'space', item: { name: spName, scope: clampScope(kv.scope, (spName === 'Global' || spName === 'GPU') ? 0 : 1), vars: [] } };
             } else if (trimmed.startsWith('@include ')) {
@@ -514,17 +571,17 @@ function parseDefinitionsFlow(text) {
                 if (m) result.includes.push({ group: m[1], libs: unqAttr(m[2].slice(1, -1)) });
             } else if (trimmed.startsWith('@code ')) {
                 const rest = trimmed.slice(6).trim();
-                const name = rest.split(/\s+/)[0];
+                const name = readBlockHeaderName(rest);
                 const kv = parseKeyValuePairs(rest);
-                block = { kind: 'code', item: { name, scope: clampScope(kv.scope, 1), priority: kv.priority || '', dim: kv.dim === 'gpu' ? 'gpu' : 'coding', lines: [] } };
+                block = { kind: 'code', item: { name: kv.name || name, scope: clampScope(kv.scope, 1), priority: kv.priority || '', dim: kv.dim === 'gpu' ? 'gpu' : 'coding', lines: [] } };
             } else if (trimmed.startsWith('@struct ')) {
                 const rest = trimmed.slice(8).trim();
-                const sName = rest.split(/\s+/)[0];
+                const sName = readBlockHeaderName(rest);
                 const kv = parseKeyValuePairs(rest);
                 block = { kind: 'struct', item: { name: sName, dimension: kv.dim === 'gpu' ? 'gpu' : 'coding', fields: [] } };
             } else if (trimmed.startsWith('@sfunc ')) {
                 const rest = trimmed.slice(7).trim();
-                const name = rest.split(/\s+/)[0];
+                const name = readBlockHeaderName(rest);
                 const kv = parseKeyValuePairs(rest);
                 block = {
                     kind: 'sfunc',
@@ -542,7 +599,7 @@ function parseDefinitionsFlow(text) {
                 };
             } else if (trimmed.startsWith('@inline ')) {
                 const rest = trimmed.slice(8).trim();
-                const id = rest.split(/\s+/)[0];
+                const id = readBlockHeaderName(rest);
                 const kv = parseKeyValuePairs(rest);
                 block = {
                     kind: 'inline',
@@ -559,7 +616,7 @@ function parseDefinitionsFlow(text) {
                 };
             } else if (trimmed.startsWith('@graphfunc ')) {
                 const rest = trimmed.slice(11).trim();
-                const id = rest.split(/\s+/)[0];
+                const id = readBlockHeaderName(rest);
                 block = {
                     kind: 'graphfunc',
                     item: { id, nodes: [], positions: new Map(), wires: [] }
@@ -572,7 +629,28 @@ function parseDefinitionsFlow(text) {
                 else if (block.kind === 'code') result.codeNodes.push({ ...block.item, code: block.item.lines.join('\n') });
                 else if (block.kind === 'sfunc') result.sFuncs.push({ ...block.item, code: block.item.lines.join('\n') });
                 else if (block.kind === 'inline') result.inlines.set(block.item.id, { ...block.item, code: block.item.lines.join('\n') });
-                else if (block.kind === 'graphfunc') result.graphFuncs.set(block.item.id, block.item);
+                else if (block.kind === 'graphfunc') {
+                    const prefix = `${block.item.id}__`;
+                    const rawIds = new Set(block.item.nodes.map(n => n.id));
+                    const resolveChildId = (id) => {
+                        if (id === '__entry__' || id === '__end__') return id;
+                        if (rawIds.has(id)) return id.startsWith(prefix) ? id : `${prefix}${id}`;
+                        if (!id.startsWith(prefix) && rawIds.has(`${prefix}${id}`)) return `${prefix}${id}`;
+                        return id;
+                    };
+                    block.item.nodes = block.item.nodes.map(n => ({ ...n, id: resolveChildId(n.id) }));
+                    block.item.wires = block.item.wires.map(w => ({
+                        ...w,
+                        srcNode: resolveChildId(w.srcNode),
+                        dstNode: resolveChildId(w.dstNode)
+                    }));
+                    const nextPos = new Map();
+                    for (const [pid, pval] of block.item.positions.entries()) {
+                        nextPos.set(resolveChildId(pid), pval);
+                    }
+                    block.item.positions = nextPos;
+                    result.graphFuncs.set(block.item.id, block.item);
+                }
                 block = null;
             } else if (block.kind === 'struct') {
                 if (trimmed.startsWith('@field ')) {
@@ -632,7 +710,7 @@ function parseGraphFlow(text) {
 
     for (const rawLine of lines) {
         const line = rawLine.trim();
-        if (!line || line.startsWith('#') || line.startsWith('@flow-meta')) continue;
+        if (!line || line.startsWith('#') || line.startsWith('@flow-meta') || isSyncFlagLine(line)) continue;
         if (line === '@wires') { inWires = true; continue; }
         if (line === '@end') { inWires = false; continue; }
 
@@ -660,7 +738,7 @@ function parseLayoutFlow(text) {
     const viewport = { panX: 0, panY: 0, zoom: 1, globalScope: null };
     for (const rawLine of lines) {
         const line = rawLine.trim();
-        if (!line || line.startsWith('#') || line.startsWith('@flow-meta')) continue;
+        if (!line || line.startsWith('#') || line.startsWith('@flow-meta') || isSyncFlagLine(line)) continue;
         if (line.startsWith('@viewport ')) {
             const kv = parseKeyValuePairs(line);
             if (kv.panX !== undefined) viewport.panX = parseFloat(kv.panX) || 0;
@@ -693,6 +771,7 @@ export function cleanupCanvasHostNodes(worldCanvas) {
 }
 
 export async function clearWorkspaceCanvas(canvas, { resetRuntime = true } = {}) {
+    window.dispatchEvent(new CustomEvent('flowpp:exit-fullscreen'));
     canvas.wires.slice().forEach(w => canvas.removeWire(w.id));
     cleanupCanvasHostNodes(canvas.worldCanvas);
     canvas.updateWires();
@@ -803,8 +882,16 @@ export async function clearAndReconstructFromFlowFiles({ definitions = '', graph
     const customItems = getRegisteredCustomFuncs();
     let autoIdx = 0;
 
-    const defsCodeByName = new Map(defs.codeNodes.map(c => [c.name, c]));
-    const defsSFuncByName = new Map(defs.sFuncs.map(f => [f.name, f]));
+    const defsCodeByName = new Map();
+    for (const c of defs.codeNodes) {
+        defsCodeByName.set(`${c.dim || 'coding'}:${c.name}`, c);
+        if (!defsCodeByName.has(c.name)) defsCodeByName.set(c.name, c);
+    }
+    const defsSFuncByName = new Map();
+    for (const f of defs.sFuncs) {
+        defsSFuncByName.set(`${f.dim || 'coding'}:${f.name}`, f);
+        if (!defsSFuncByName.has(f.name)) defsSFuncByName.set(f.name, f);
+    }
     const defsStructByName = new Map((defs.structs || []).map(s => [s.name, s]));
 
     const instantiateNodeFromSaved = (n) => {
@@ -955,8 +1042,9 @@ export async function clearAndReconstructFromFlowFiles({ definitions = '', graph
             el = buildIncludeNode({ groupName: a.groupName || '', libs: a.libs || '' }).element;
         } else if (n.kind === 'CodeNode') {
             const cName = a.ref || 'Module1';
-            const cDef = defsCodeByName.get(cName);
-            const obj = buildCodeNode({ dimension: a.dim || cDef?.dim || 'coding' });
+            const cDim = a.dim || defs.dimension || 'coding';
+            const cDef = defsCodeByName.get(`${cDim}:${cName}`) || defsCodeByName.get(cName);
+            const obj = buildCodeNode({ dimension: a.dim || cDef?.dim || defs.dimension || 'coding' });
             el = obj.element;
             postSync = obj.syncEditor;
             const entry = getNodeEntry(el.dataset.nodeId);
@@ -1048,11 +1136,15 @@ export async function clearAndReconstructFromFlowFiles({ definitions = '', graph
                 const subIdMap = new Map();
                 subIdMap.set('__entry__', obj.entryEl);
                 subIdMap.set('__end__', obj.endEl);
+                const gfAutoPos = needsAutoLayout(gfSub.nodes, gfSub.positions)
+                    ? computeAutoLayoutPositions(gfSub.nodes, gfSub.wires, { startX: 190, startY: 55, colStep: 300, rowStep: 195, declRowY: 40 })
+                    : null;
                 let subAuto = 0;
                 for (const sn of gfSub.nodes) {
                     const built = instantiateNodeFromSaved(sn);
                     if (!built.el) continue;
-                    const sp = gfSub.positions.get(sn.id) || {
+                    built.el.dataset.flowId = sn.id;
+                    const sp = gfSub.positions.get(sn.id) || gfAutoPos?.get(sn.id) || {
                         x: 240 + (subAuto % 3) * 260,
                         y: 60 + Math.floor(subAuto / 3) * 200
                     };
@@ -1121,10 +1213,15 @@ export async function clearAndReconstructFromFlowFiles({ definitions = '', graph
         return { el, postSync };
     };
 
+    const autoPosMap = needsAutoLayout(grp.nodes, lay.positions)
+        ? computeAutoLayoutPositions(grp.nodes, grp.wires)
+        : null;
+
     for (const n of grp.nodes) {
         const { el, postSync } = instantiateNodeFromSaved(n);
         if (!el) continue;
-        const pos = lay.positions.get(n.id) || {
+        el.dataset.flowId = n.id;
+        const pos = (!autoPosMap ? lay.positions.get(n.id) : (lay.positions.get(n.id) && !needsAutoLayout(grp.nodes, lay.positions) ? lay.positions.get(n.id) : autoPosMap.get(n.id))) || autoPosMap?.get(n.id) || {
             x: 80 + (autoIdx % 4) * 380,
             y: 80 + Math.floor(autoIdx / 4) * 290
         };
@@ -1157,8 +1254,25 @@ export async function saveWorkspaceBundleToDir(bundle, { mode = wsState.mode || 
     const includesJson = JSON.stringify(cfg.sfuncIncludes || []);
     const libsJson = JSON.stringify((cfg.loadedBuiltinLibs || []).map(x => `${x.scope}:${x.path}`));
 
-    const url = `app://func?Call=ws&CMD=save&Mode=${encodeURIComponent(mode)}&Dir=${encodeURIComponent(targetDir)}&GlobalScope=${getGlobalScope()}&NodesCount=${bundle.nodesCount}&WiresCount=${bundle.wiresCount}&IncludesJson=${encodeURIComponent(includesJson)}&LibsJson=${encodeURIComponent(libsJson)}&Defs=${encodeURIComponent(bundle.defs)}&Graph=${encodeURIComponent(bundle.graph)}&Layout=${encodeURIComponent(bundle.layout)}`;
-    const res = await fetch(url);
+    const postBody = [
+        `Call=ws`,
+        `CMD=save`,
+        `Mode=${encodeURIComponent(mode)}`,
+        `Dir=${encodeURIComponent(targetDir)}`,
+        `GlobalScope=${getGlobalScope()}`,
+        `NodesCount=${bundle.nodesCount}`,
+        `WiresCount=${bundle.wiresCount}`,
+        `IncludesJson=${encodeURIComponent(includesJson)}`,
+        `LibsJson=${encodeURIComponent(libsJson)}`,
+        `Defs=${encodeURIComponent(bundle.defs)}`,
+        `Graph=${encodeURIComponent(bundle.graph)}`,
+        `Layout=${encodeURIComponent(bundle.layout)}`
+    ].join('&');
+    const res = await fetch('app://func?Call=ws&CMD=save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body: postBody
+    });
     const parsed = JSON.parse((await res.text()).trim());
     if (parsed?.ok) {
         await fetchWorkspaceState();
@@ -1169,10 +1283,18 @@ export async function saveWorkspaceBundleToDir(bundle, { mode = wsState.mode || 
     return parsed;
 }
 
-export async function saveWorkspaceProject(canvas, { forceBrowse = false, targetDir: explicitDir = '' } = {}) {
+export async function saveWorkspaceProject(canvas, { forceBrowse = false, targetDir: explicitDir = '', dimension = '' } = {}) {
     await fetchWorkspaceState();
     const mode = wsState.mode || 'debug';
+    const resolvedDim = (dimension || document.body?.dataset?.dimension || 'coding') === 'gpu' ? 'gpu' : 'coding';
     let targetDir = explicitDir || '';
+
+    const dirMatchesDimension = (dirStr) => {
+        const clean = String(dirStr || '').replace(/\\/g, '/').toLowerCase();
+        if (!clean) return false;
+        if (resolvedDim === 'gpu') return /(^|\/)gpu(\/|$)/.test(clean);
+        return !/(^|\/)gpu(\/|$)/.test(clean);
+    };
 
     if (forceBrowse) {
         const picked = await new Promise((resolve) => {
@@ -1185,7 +1307,7 @@ export async function saveWorkspaceProject(canvas, { forceBrowse = false, target
         if (!picked) return { ok: false, cancelled: true };
         targetDir = picked;
     } else if (!targetDir && mode === 'release') {
-        if (!wsState.lastProjectDir || wsState.lastProjectDir === wsState.cacheDir) {
+        if (!wsState.lastProjectDir || wsState.lastProjectDir === wsState.cacheDir || !dirMatchesDimension(wsState.lastProjectDir)) {
             const picked = await new Promise((resolve) => {
                 const initDir = wsState.masterDir || wsState.projectsRoot || 'C:/';
                 fetch(`app://func?Call=browse&Mode=saveproj&InitialDir=${encodeURIComponent(initDir)}`)
@@ -1200,7 +1322,7 @@ export async function saveWorkspaceProject(canvas, { forceBrowse = false, target
         }
     }
 
-    const bundle = await serializeCanvasToFlowFiles(canvas);
+    const bundle = await serializeCanvasToFlowFiles(canvas, { dimension: resolvedDim });
     return saveWorkspaceBundleToDir(bundle, { mode: targetDir ? (targetDir === wsState.cacheDir ? 'debug' : 'release') : mode, targetDir });
 }
 
@@ -1240,4 +1362,21 @@ export async function loadWorkspaceProject(canvas, { silentMissing = false, targ
         graph: parsed.graph,
         layout: parsed.layout
     };
+}
+
+export async function pollLiveWorkspaceUpdates(dirs = []) {
+    const uniqueDirs = Array.from(new Set(
+        (Array.isArray(dirs) ? dirs : []).map(d => String(d || '').trim()).filter(Boolean)
+    ));
+    if (uniqueDirs.length === 0) return [];
+    try {
+        const res = await fetch(`app://func?Call=ws&CMD=pollLiveUpdate&Dirs=${encodeURIComponent(uniqueDirs.join('|'))}`);
+        const parsed = JSON.parse((await res.text()).trim());
+        if (parsed?.ok && Array.isArray(parsed.updates)) {
+            return parsed.updates;
+        }
+    } catch (_) {
+        // Ignore transient poll failure
+    }
+    return [];
 }

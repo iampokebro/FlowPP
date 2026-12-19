@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <ctime>
 #include <filesystem>
@@ -262,6 +264,58 @@ inline bool isAllowedFlowFileName(const std::string& name) {
 		name == "flowpp_project.json";
 }
 
+inline std::string extractFlowSyncFlag(const std::string& content) {
+	std::istringstream iss(content);
+	std::string line;
+	while (std::getline(iss, line)) {
+		std::string t = trim(line);
+		if (t.empty()) continue;
+		for (auto& ch : t) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+		if (t == "update" || t == "# update" || t == "@update" || t == "@flow-sync update") return "update";
+		if (t == "updated" || t == "# updated" || t == "@updated" || t == "@flow-sync updated") return "updated";
+		break;
+	}
+	return "";
+}
+
+inline bool isFlowSyncFlagLine(const std::string& line) {
+	std::string t = trim(line);
+	for (auto& ch : t) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+	return t == "update" || t == "updated" ||
+		t == "# update" || t == "# updated" ||
+		t == "@update" || t == "@updated" ||
+		t == "@flow-sync update" || t == "@flow-sync updated";
+}
+
+inline std::string setFlowSyncFlag(const std::string& content, const std::string& flag = "updated") {
+	std::string norm = content;
+	std::string out;
+	out.reserve(norm.size() + 16);
+	out += flag + "\n";
+
+	size_t pos = 0;
+	bool checkedFirst = false;
+	while (pos < norm.size()) {
+		size_t nl = norm.find('\n', pos);
+		std::string line = (nl == std::string::npos) ? norm.substr(pos) : norm.substr(pos, nl - pos);
+		if (!checkedFirst) {
+			std::string t = trim(line);
+			if (t.empty()) {
+				pos = (nl == std::string::npos) ? norm.size() : nl + 1;
+				continue;
+			}
+			checkedFirst = true;
+			if (isFlowSyncFlagLine(t)) {
+				pos = (nl == std::string::npos) ? norm.size() : nl + 1;
+				continue;
+			}
+		}
+		out += norm.substr(pos);
+		break;
+	}
+	return out;
+}
+
 inline std::string readWorkshopDimensionFromFlow(const std::filesystem::path& wsDir) {
 	namespace fs = std::filesystem;
 	bool ok = false;
@@ -271,12 +325,13 @@ inline std::string readWorkshopDimensionFromFlow(const std::filesystem::path& ws
 		std::string line;
 		while (std::getline(iss, line)) {
 			std::string t = trim(line);
+			if (t.empty() || isFlowSyncFlagLine(t)) continue;
 			if (t.rfind("@flow-meta", 0) == 0) {
 				if (t.find("dimension=gpu") != std::string::npos) return "gpu";
 				if (t.find("dimension=coding") != std::string::npos) return "coding";
 				break;
 			}
-			if (!t.empty() && t.front() != '#') break;
+			if (t.front() != '#') break;
 		}
 	}
 	if (wsDir.has_parent_path()) {
@@ -451,7 +506,7 @@ inline void countGraphStats(const std::filesystem::path& graphPath, size_t& node
 	bool inWires = false;
 	while (std::getline(iss, line)) {
 		std::string t = trim(line);
-		if (t.empty() || t.front() == '#') continue;
+		if (t.empty() || t.front() == '#' || isFlowSyncFlagLine(t)) continue;
 		if (t == "@wires") { inWires = true; continue; }
 		if (t == "@end") { inWires = false; continue; }
 		if (inWires) {
@@ -588,18 +643,32 @@ inline std::string scanMasterTreeJson(
 	return out;
 }
 
-inline bool seedEmptyWorkshopFolder(const std::filesystem::path& wsDir) {
+inline std::string inferDimensionFromPath(const std::filesystem::path& wsDir, const std::string& fallback = "coding") {
+	std::string low = wsDir.generic_string();
+	std::transform(low.begin(), low.end(), low.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+	if (low.find("/gpu/") != std::string::npos || (low.size() >= 4 && low.compare(low.size() - 4, 4, "/gpu") == 0)) {
+		return "gpu";
+	}
+	if (low.find("/coding/") != std::string::npos || (low.size() >= 7 && low.compare(low.size() - 7, 7, "/coding") == 0)) {
+		return "coding";
+	}
+	return (fallback == "gpu") ? "gpu" : "coding";
+}
+
+inline bool seedEmptyWorkshopFolder(const std::filesystem::path& wsDir, const std::string& dimensionHint = "") {
 	std::error_code ec;
 	std::filesystem::create_directories(wsDir, ec);
+	const std::string resolvedDim = inferDimensionFromPath(wsDir, dimensionHint.empty() ? "coding" : dimensionHint);
 	bool okAll = true;
 	if (!std::filesystem::exists(wsDir / "definitions.flow", ec)) {
-		okAll &= writeTextFile(wsDir / "definitions.flow", "@flow-meta type=definitions version=1 globalScope=1\n\n");
+		okAll &= writeTextFile(wsDir / "definitions.flow",
+			"updated\n@flow-meta type=definitions version=1 globalScope=1 dimension=" + resolvedDim + "\n\n");
 	}
 	if (!std::filesystem::exists(wsDir / "graph.flow", ec)) {
-		okAll &= writeTextFile(wsDir / "graph.flow", "@flow-meta type=graph version=1\n\n@wires\n@end\n");
+		okAll &= writeTextFile(wsDir / "graph.flow", "updated\n@flow-meta type=graph version=1\n\n@wires\n@end\n");
 	}
 	if (!std::filesystem::exists(wsDir / "layout.flow", ec)) {
-		okAll &= writeTextFile(wsDir / "layout.flow", "@flow-meta type=layout version=1\n@viewport panX=0 panY=0 zoom=1 globalScope=1\n\n");
+		okAll &= writeTextFile(wsDir / "layout.flow", "updated\n@flow-meta type=layout version=1\n@viewport panX=0 panY=0 zoom=1 globalScope=1\n\n");
 	}
 	return okAll;
 }

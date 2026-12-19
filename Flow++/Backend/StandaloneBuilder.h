@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -120,6 +121,57 @@ inline std::filesystem::path findInPath(const char* exeName) {
     return {};
 }
 
+inline std::filesystem::path findVsInstallDir() {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+#if defined(_WIN32)
+    const char* years[] = { "18", "2022", "2019", "17" };
+    const char* editions[] = { "Community", "Professional", "Enterprise", "BuildTools" };
+    const char* progDirs[] = { "C:/Program Files/Microsoft Visual Studio", "C:/Program Files (x86)/Microsoft Visual Studio" };
+    for (const char* root : progDirs) {
+        for (const char* yr : years) {
+            for (const char* ed : editions) {
+                fs::path base = fs::path(root) / yr / ed;
+                if (fs::exists(base / "VC" / "Auxiliary" / "Build" / "vcvars64.bat", ec)) {
+                    return base;
+                }
+            }
+        }
+    }
+#endif
+    return {};
+}
+
+inline std::filesystem::path findVsVcvars64() {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::path vs = findVsInstallDir();
+    if (!vs.empty()) {
+        fs::path bat = vs / "VC" / "Auxiliary" / "Build" / "vcvars64.bat";
+        if (fs::exists(bat, ec)) return bat;
+    }
+    return {};
+}
+
+inline std::filesystem::path findVsMsvcCompiler(const char* relExe) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::path vs = findVsInstallDir();
+    if (vs.empty()) return {};
+    fs::path msvcRoot = vs / "VC" / "Tools" / "MSVC";
+    if (!fs::exists(msvcRoot, ec) || !fs::is_directory(msvcRoot, ec)) return {};
+    std::vector<fs::path> vers;
+    for (const auto& ent : fs::directory_iterator(msvcRoot, fs::directory_options::skip_permission_denied, ec)) {
+        if (ent.is_directory(ec)) vers.push_back(ent.path());
+    }
+    std::sort(vers.begin(), vers.end());
+    for (auto it = vers.rbegin(); it != vers.rend(); ++it) {
+        fs::path cand = *it / relExe;
+        if (fs::exists(cand, ec)) return cand;
+    }
+    return {};
+}
+
 inline std::vector<CompilerCandidate> discoverCompilers() {
     namespace fs = std::filesystem;
     std::vector<CompilerCandidate> cands;
@@ -131,11 +183,16 @@ inline std::vector<CompilerCandidate> discoverCompilers() {
     addCandidateIfExists(cands, "C:/msys64/mingw64/bin/g++.exe", "g++ (MSYS2 MinGW64)", false, true);
     addCandidateIfExists(cands, "C:/mingw64/bin/g++.exe", "g++ (MinGW64)", false, true);
     addCandidateIfExists(cands, "C:/MinGW/bin/g++.exe", "g++ (MinGW)", false, true);
+    fs::path vs = findVsInstallDir();
+    if (!vs.empty()) {
+        addCandidateIfExists(cands, vs / "VC" / "Tools" / "Llvm" / "x64" / "bin" / "clang++.exe", "clang++ (VS LLVM)", false, false);
+    }
     addCandidateIfExists(cands, findInPath("clang++.exe"), "clang++", false, false);
     addCandidateIfExists(cands, "C:/msys64/clang64/bin/clang++.exe", "clang++ (MSYS2 Clang64)", false, false);
     addCandidateIfExists(cands, exeDir / "LLVM_DIR" / "bin" / "clang++.exe", "clang++ (Bundled)", false, false);
     addCandidateIfExists(cands, "C:/Program Files/LLVM/bin/clang++.exe", "clang++ (LLVM)", false, false);
     addCandidateIfExists(cands, findInPath("cl.exe"), "cl.exe (MSVC)", true, false);
+    addCandidateIfExists(cands, findVsMsvcCompiler("bin/Hostx64/x64/cl.exe"), "cl.exe (VS MSVC)", true, false);
 #else
     addCandidateIfExists(cands, findInPath("g++"), "g++", false, false);
     addCandidateIfExists(cands, "/usr/bin/g++", "g++", false, false);
@@ -152,12 +209,20 @@ inline bool runHiddenCommandAndCapture(
     const std::filesystem::path& compilerBinDir,
     const std::filesystem::path& logFilePath,
     int& outExitCode,
-    std::string& outLog
+    std::string& outLog,
+    bool needsVcvars = false
 ) {
     outExitCode = -1;
     outLog.clear();
 #if defined(_WIN32)
     std::string wrapped = "cmd.exe /C \"";
+    if (needsVcvars) {
+        const std::filesystem::path vcvars = findVsVcvars64();
+        const char* incEnv = std::getenv("INCLUDE");
+        if ((!incEnv || incEnv[0] == '\0') && !vcvars.empty()) {
+            wrapped += "call \"" + vcvars.string() + "\" >NUL 2>&1 && ";
+        }
+    }
     if (!compilerBinDir.empty()) {
         wrapped += "set \"PATH=" + compilerBinDir.string() + ";%PATH%\" && ";
     }
@@ -231,31 +296,37 @@ inline bool launchExecutableWindow(const std::filesystem::path& exePath) {
 #endif
 }
 
-inline void handleBuildCommand(std::string& querry, std::string& respone) {
+struct CompileBuildResult {
+    bool ok = false;
+    std::string compiler;
+    std::string flags;
+    std::string cppPath;
+    std::string exePath;
+    bool launched = false;
+    double elapsedMs = 0.0;
+    std::string error;
+};
+
+inline CompileBuildResult buildCppSourceToExe(
+    const std::string& cppCode,
+    const std::string& rawName,
+    const std::filesystem::path& targetOutDir,
+    bool shouldLaunch = false,
+    bool fastBuild = false
+) {
     namespace fs = std::filesystem;
-    std::string cmd = urlDecodeBuild(ExtractPhrase(querry, "CMD="));
-    if (cmd.empty()) cmd = urlDecodeBuild(ExtractPhrase(querry, "Cmd="));
-    std::string rawName = urlDecodeBuild(ExtractPhrase(querry, "Name="));
-    std::string rawWsDir = urlDecodeBuild(ExtractPhrase(querry, "WsDir="));
-    std::string cppCode = urlDecodeBuild(ExtractPhrase(querry, "Code="));
-    if (cppCode.empty()) cppCode = urlDecodeBuild(ExtractPhrase(querry, "Cpp="));
-
-    if (cmd != "compileRun") {
-        respone = "{\"ok\":false,\"error\":\"Unsupported build CMD\"}";
-        return;
-    }
-
+    CompileBuildResult res;
     if (cppCode.empty()) {
-        respone = "{\"ok\":false,\"error\":\"Generated C++ source is empty\"}";
-        return;
+        res.error = "Generated C++ source is empty";
+        return res;
     }
 
     const auto t0 = std::chrono::steady_clock::now();
     const std::string stem = sanitizeFileStem(rawName, "FlowProgram");
     std::error_code ec;
 
-    fs::path outDir = !rawWsDir.empty()
-        ? fs::path(rawWsDir)
+    fs::path outDir = !targetOutDir.empty()
+        ? targetOutDir
         : (flow_paths::getAppDataDir() / "Cache" / "Build");
     fs::create_directories(outDir, ec);
     if (ec) {
@@ -270,38 +341,42 @@ inline void handleBuildCommand(std::string& querry, std::string& respone) {
 #else
     const fs::path exePath = outDir / stem;
 #endif
+    res.cppPath = cppPath.generic_string();
+    res.exePath = exePath.generic_string();
 
     {
         std::ofstream out(cppPath, std::ios::binary | std::ios::trunc);
         if (!out.is_open()) {
-            respone = "{\"ok\":false,\"error\":\"Failed to write C++ output file: " + escapeJsonBuild(cppPath.generic_string()) + "\"}";
-            return;
+            res.error = "Failed to write C++ output file: " + cppPath.generic_string();
+            return res;
         }
         out.write(cppCode.data(), static_cast<std::streamsize>(cppCode.size()));
     }
 
     const auto compilers = discoverCompilers();
     if (compilers.empty()) {
-        respone = "{\"ok\":false,\"cppPath\":\"" + escapeJsonBuild(cppPath.generic_string()) +
-                  "\",\"error\":\"No C++ compiler found (g++, clang++, or cl.exe).\"}";
-        return;
+        res.error = "No C++ compiler found (g++, clang++, or cl.exe).";
+        return res;
     }
 
-    std::string usedCompiler;
-    std::string usedFlags;
     std::string lastErrorLog;
     bool buildSuccess = false;
-
     for (const auto& comp : compilers) {
         std::vector<std::string> attempts;
         if (comp.isMsvc) {
-            usedFlags = "/std:c++20 /O2 /EHsc";
-            attempts.push_back("\"" + comp.path + "\" /nologo /std:c++20 /O2 /EHsc \"" + cppPath.string() + "\" /Fe:\"" + exePath.string() + "\"");
+            attempts.push_back("\"" + comp.path + "\" /nologo /std:c++20 " + std::string(fastBuild ? "/Od" : "/O2") + " /EHsc \"" + cppPath.string() + "\" /Fe:\"" + exePath.string() + "\"");
         } else {
-            if (comp.allowStatic) {
-                attempts.push_back("\"" + comp.path + "\" -std=c++20 -O3 -static \"" + cppPath.string() + "\" -o \"" + exePath.string() + "\"");
+            if (fastBuild) {
+                if (comp.allowStatic) {
+                    attempts.push_back("\"" + comp.path + "\" -std=c++20 -O0 -static \"" + cppPath.string() + "\" -o \"" + exePath.string() + "\"");
+                }
+                attempts.push_back("\"" + comp.path + "\" -std=c++20 -O0 \"" + cppPath.string() + "\" -o \"" + exePath.string() + "\"");
+            } else {
+                if (comp.allowStatic) {
+                    attempts.push_back("\"" + comp.path + "\" -std=c++20 -O3 -static \"" + cppPath.string() + "\" -o \"" + exePath.string() + "\"");
+                }
+                attempts.push_back("\"" + comp.path + "\" -std=c++20 -O3 \"" + cppPath.string() + "\" -o \"" + exePath.string() + "\"");
             }
-            attempts.push_back("\"" + comp.path + "\" -std=c++20 -O3 \"" + cppPath.string() + "\" -o \"" + exePath.string() + "\"");
         }
 
         const fs::path binDir = fs::path(comp.path).parent_path();
@@ -309,11 +384,13 @@ inline void handleBuildCommand(std::string& querry, std::string& respone) {
         for (size_t ai = 0; ai < attempts.size(); ++ai) {
             int exitCode = -1;
             std::string log;
-            runHiddenCommandAndCapture(attempts[ai], outDir, binDir, logPath, exitCode, log);
+            runHiddenCommandAndCapture(attempts[ai], outDir, binDir, logPath, exitCode, log, comp.isMsvc);
             if (exitCode == 0 && fs::exists(exePath, ec)) {
                 buildSuccess = true;
-                usedCompiler = comp.label + " (" + comp.path + ")";
-                usedFlags = comp.isMsvc ? "/std:c++20 /O2 /EHsc" : ((comp.allowStatic && ai == 0) ? "-std=c++20 -O3 -static" : "-std=c++20 -O3");
+                res.compiler = comp.label + " (" + comp.path + ")";
+                res.flags = comp.isMsvc ? (fastBuild ? "/std:c++20 /Od /EHsc" : "/std:c++20 /O2 /EHsc")
+                                        : (fastBuild ? ((comp.allowStatic && ai == 0) ? "-std=c++20 -O0 -static" : "-std=c++20 -O0")
+                                                       : ((comp.allowStatic && ai == 0) ? "-std=c++20 -O3 -static" : "-std=c++20 -O3"));
                 break;
             }
             lastErrorLog = log;
@@ -325,26 +402,51 @@ inline void handleBuildCommand(std::string& querry, std::string& respone) {
             }
         }
         if (buildSuccess) break;
-        // Continue to next discovered compiler only if compiler/toolchain environment isn't configured
         if (!toolchainMissingHeaders && compilers.size() == 1) break;
     }
 
     fs::remove(logPath, ec);
+    res.elapsedMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 
-    const auto elapsedMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     if (!buildSuccess) {
-        respone = "{\"ok\":false,\"cppPath\":\"" + escapeJsonBuild(cppPath.generic_string()) +
-                  "\",\"error\":\"" + escapeJsonBuild(lastErrorLog.empty() ? "Compilation failed." : lastErrorLog) + "\"}";
+        res.error = lastErrorLog.empty() ? "Compilation failed." : lastErrorLog;
+        return res;
+    }
+
+    res.ok = true;
+    res.launched = shouldLaunch ? launchExecutableWindow(exePath) : false;
+    return res;
+}
+
+inline void handleBuildCommand(std::string& querry, std::string& respone) {
+    namespace fs = std::filesystem;
+    std::string cmd = urlDecodeBuild(ExtractPhrase(querry, "CMD="));
+    if (cmd.empty()) cmd = urlDecodeBuild(ExtractPhrase(querry, "Cmd="));
+    std::string rawName = urlDecodeBuild(ExtractPhrase(querry, "Name="));
+    std::string rawWsDir = urlDecodeBuild(ExtractPhrase(querry, "WsDir="));
+    std::string cppCode = urlDecodeBuild(ExtractPhrase(querry, "Code="));
+    if (cppCode.empty()) cppCode = urlDecodeBuild(ExtractPhrase(querry, "Cpp="));
+    bool skipLaunch = (ExtractPhrase(querry, "Launch=") == "0");
+
+    if (cmd != "compileRun") {
+        respone = "{\"ok\":false,\"error\":\"Unsupported build CMD\"}";
         return;
     }
 
-    const bool launched = launchExecutableWindow(exePath);
-    respone = "{\"ok\":true,\"compiler\":\"" + escapeJsonBuild(usedCompiler) +
-              "\",\"flags\":\"" + escapeJsonBuild(usedFlags) +
-              "\",\"cppPath\":\"" + escapeJsonBuild(cppPath.generic_string()) +
-              "\",\"exePath\":\"" + escapeJsonBuild(exePath.generic_string()) +
-              "\",\"launched\":" + std::string(launched ? "true" : "false") +
-              ",\"elapsedMs\":" + std::to_string(elapsedMs) + "}";
+    fs::path outDir = !rawWsDir.empty() ? fs::path(rawWsDir) : fs::path{};
+    CompileBuildResult res = buildCppSourceToExe(cppCode, rawName, outDir, !skipLaunch);
+    if (!res.ok) {
+        respone = "{\"ok\":false,\"cppPath\":\"" + escapeJsonBuild(res.cppPath) +
+                  "\",\"error\":\"" + escapeJsonBuild(res.error) + "\"}";
+        return;
+    }
+
+    respone = "{\"ok\":true,\"compiler\":\"" + escapeJsonBuild(res.compiler) +
+              "\",\"flags\":\"" + escapeJsonBuild(res.flags) +
+              "\",\"cppPath\":\"" + escapeJsonBuild(res.cppPath) +
+              "\",\"exePath\":\"" + escapeJsonBuild(res.exePath) +
+              "\",\"launched\":" + std::string(res.launched ? "true" : "false") +
+              ",\"elapsedMs\":" + std::to_string(res.elapsedMs) + "}";
 }
 
 } // namespace flow_build

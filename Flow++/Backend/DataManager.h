@@ -34,7 +34,11 @@ public:
 		HMF.defineGlobal();
 		HMV.defineGlobal();
 		HMV.defineGpu();
-		LA.appendOpenClGpuBuiltinsIfMissing();
+		bool hasGpuBuiltins = false;
+		for (const auto& fd : LA.ParsedFunctions) {
+			if (fd.Header == "opencl_c99") { hasGpuBuiltins = true; break; }
+		}
+		if (!hasGpuBuiltins) LA.appendOpenClGpuBuiltinsIfMissing();
 	}
 
 	void Manage(std::string& querry, std::string& respone) {

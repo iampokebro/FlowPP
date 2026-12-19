@@ -4,6 +4,15 @@ project(FlyClangJIT LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+if(MSVC)
+    # Prebuilt LLVM/Clang Windows archives omit third-party static libs; FlyClangJIT.cpp provides fallbacks.
+    foreach(_llvm_ext_target ZLIB::ZLIB zstd::libzstd_static LibXml2::LibXml2)
+        if(NOT TARGET ${_llvm_ext_target})
+            add_library(${_llvm_ext_target} INTERFACE IMPORTED)
+        endif()
+    endforeach()
+endif()
+
 find_package(LLVM REQUIRED CONFIG)
 find_package(Clang REQUIRED CONFIG)
 

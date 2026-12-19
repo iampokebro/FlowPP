@@ -62,14 +62,34 @@ Stored in `flow_paths::getAppDataDir()`:
 
 Every workshop directory MUST store 3 UTF-8 text files serialized/parsed by `workspaceIO.js` and `flowToCppCompiler.js`.
 
-### 2.1 Attribute Quoting Rules (`qAttr` / `unqAttr`)
-Key-value regex used by both `workspaceIO.js` and `flowToCppCompiler.js`:
-```regex
-/([A-Za-z_][A-Za-z0-9_]*)=("(?:\\.|[^"\\])*"|\([^\)]*\)|[^\s]+)/g
+### 2.0 Live External Sync Protocol (`update` / `updated` Top-of-File Flag)
+
+**CRITICAL RULE FOR AI AGENTS & EXTERNAL TOOLS:**
+Modifying `.flow` files while Flow++ has a workshop open can corrupt state if Flow++ hot-reloads mid-edit. Flow++ enforces an explicit top-of-file handshake on `definitions.flow`, `graph.flow`, and `layout.flow`:
+
+- **`updated` (Idle / Applied)**: Flow++ automatically writes `updated` on line 1 whenever it saves a workshop or finishes applying an external edit.
+- **`update` (Reload Trigger)**: While editing or building `.flow` files across multiple writes, leave line 1 as `updated` (or wait until all files are saved). **When your operation or query is completely finished, put `update` on line 1 of the modified `.flow` file(s).**
+- Within ~750 ms, the Flow++ IDE detects line 1 == `update`, reloads that workshop's `definitions.flow` + `graph.flow` + `layout.flow`, reconstructs open tabs cleanly, and immediately resets line 1 back to `updated` so no duplicate reload occurs.
+
+```text
+update
+@flow-meta type=graph version=1
+...
 ```
-- **Strings containing spaces, quotes, newlines, or special characters** MUST be double-quoted `"..."` with escapes `\\`, `\"`, `\n`, `\r`, `\t`.
-- **Argument lists** use unquoted parenthesized tuples `args=("arg0", "arg1")`.
+
+---
+
+### 2.1 Simplified DSL, Attribute Quoting & Deterministic Serialization
+Key-value attributes accept:
+- **Unquoted JSON arrays/objects** (recommended for structured fields): `params=[{"name":"x","type":"int"}]` or `fields={"hp":100}` — avoids fragile `\"` escaping.
+- **Double-quoted strings** `"..."` with escapes `\\`, `\"`, `\n`, `\r`, `\t` for free-text values containing spaces/newlines.
+- **Argument tuples**: `args=("arg0", 42)` or `args=["arg0", 42]`.
 - Comments start with `#`. Blank lines are ignored outside multiline blocks.
+- **Optional `layout.flow`**: If `layout.flow` is omitted or lacks `@pos` entries for nodes, Flow++ runs an automatic topological DAG **Auto-Layout** pass instead of stacking nodes at `(0, 0)`.
+- **Optional `<areaId>__` child prefix in `@graphfunc`**: Inside `@graphfunc gfa_1`, child IDs like `step_1` without `gfa_1__` are automatically normalized to `gfa_1__step_1` on load.
+- **Deterministic Ordering**: Flow++ sorts spaces, variables, includes, structs, code blocks, smart functions, `@node` declarations, and `@wires` alphabetically by ID/name on every save to keep Git diffs minimal and noise-free.
+
+> *(Parser details implemented identically in JS `parseKeyValuePairs` / `parseFlowBundleRaw` and C++ `flow_validator::parseKeyValueAttrs`.)*
 
 ---
 
@@ -253,7 +273,7 @@ All backend actions use CEF custom scheme requests handled by `QuerryHandler.h` 
 
 | Query `Call=` | Primary `CMD=` Actions | Purpose |
 | :--- | :--- | :--- |
-| `ws` | `getState`, `setMode`, `createProject`, `openProject`, `deleteProject`, `scanMaster`, `save`, `load`, `readFlowFile`, `writeFlowFile`, `resetRuntime`, `pushContext`, `popContext` | Workspace persistence, mode state, runtime context isolation (`SendSignal` / `SendDimension`). |
+| `ws` | `getState`, `setMode`, `createProject`, `openProject`, `deleteProject`, `scanMaster`, `save`, `load`, `pollLiveUpdate`, `validate`, `health`, `readFlowFile`, `writeFlowFile`, `resetRuntime`, `pushContext`, `popContext` | Workspace persistence, `update`->`updated` live polling, strict linter (`validate`), toolchain health (`health`), context isolation. |
 | `lvSpace` | `C` (`Upsert=1`), `S`, `SET_CELL`, `PUSH`, `D`, `G`, `G_JSON`, `K` (lock/unlock), `L` (list) | Variable & container (`array`, `vector`, `matrix`) CRUD & live push/cell edits. |
 | `struct` | `define`, `remove`, `use`, `list` | Register Struct templates and instantiate scoped struct copies (`UseStruct`). |
 | `iFunc` | *(Function Init)* | JIT-compile SmartFunction into `HandlerSmartFunction` & `ManagerBase`. |
@@ -262,9 +282,29 @@ All backend actions use CEF custom scheme requests handled by `QuerryHandler.h` 
 | `Func` | *(Call Built-In / App Function)* | Lazily compiles AST-indexed header functions (`Base.json`) via LLVM ORC JIT on first execution, then invokes cached symbol. |
 | `lineExec` | *(default)* | Compile and execute inline C++ snippet live (`return ...;`). |
 | `gFunc` | `compile`, `run`, `remove` | Compile serialized visual `GraphFuncArea` subgraph to C++ DLL/JIT symbol and execute in `Global`. |
-| `gpu` | `getDevices`, `selectDevice`, `setBuffer`, `getBuffer`, `setBufferCell`, `pushBuffer`, `removeBuffer`, `compileModule`, `compileSFunc`, `compileGraphFunc`, `runLine`, `runSFunc`, `runBuiltin`, `reset` | OpenCL device selection, `cl_mem` buffer management, C99 AST syntax checks (`validateWithLibClangC99`), kernel launch (`clEnqueueNDRangeKernel`), and `GpuMatMul` auto-resizing via `resizeMatrixSlotPreservingData`. |
+| `gpu` | `getDevices`, `selectDevice`, `setBuffer`, `getBuffer`, `setBufferCell`, `pushBuffer`, `removeBuffer`, `compileModule`, `compileSFunc`, `compileGraphFunc`, `runLine`, `runSFunc`, `runBuiltin`, `telemetry`, `setDiagnostics`, `reset` | OpenCL device selection, `cl_mem` buffer management, C99 AST checks (`libclang`), kernel launch + H2D/D2H telemetry (`telemetry`), explicit CPU->OpenCL cast logs, and strict `GpuMatMul` dimension errors (legacy resize off by default unless `AutoResize=1`). |
 | `proj` | `getAST`, `setConfig`, `scanDir`, `setIncGroup`, `delIncGroup`, `parseBuiltinLibsAST`, `registerBuiltinStep`, `unloadBuiltinHeader`, `resetBuiltinLibs` | Project includes, `$group` macro registry, and on-demand header AST indexing. |
-| `build` | `compile` | Receives C++ text generated by `flowToCppCompiler.js`, invokes compiler discovery, compiles & runs executable. |
+| `build` | `compileRun` (`Launch=0` optional) | Receives C++ text generated by `flowToCppCompiler.js`, invokes compiler discovery, compiles `-O3` and optionally launches executable. |
+
+### 5.1 Pre-Execution Linter Contract (`validateFlowBundle` / `ws&CMD=validate`)
+Returns deterministic JSON:
+```json
+{
+  "ok": true,
+  "dimension": "coding",
+  "nodeCount": 9,
+  "wireCount": 7,
+  "errors": [ { "severity": "error", "code": "E_PIN_KIND_MISMATCH", "nodeId": "...", "pin": "exec_in", "wire": "...", "message": "...", "hint": "..." } ],
+  "warnings": [ { "severity": "warning", "code": "W_MISSING_END", "nodeId": "", "pin": "", "wire": "", "message": "...", "hint": "..." } ]
+}
+```
+
+### 5.2 Headless CLI Runner (`Flow++.exe`)
+Run Flow++ without spawning Chromium for CI pipelines, health verification, or agent-driven test loops:
+- `Flow++.exe --health [--json]` — Checks `appData`, `libcef`, `FlyClangJIT`, `libclang`, OpenCL devices, and `g++`/`clang++`/`cl.exe`.
+- `Flow++.exe --validate <workshop_dir> [--json]` — Validates `definitions.flow`, `graph.flow`, `layout.flow` with exact node/pin error codes and hints.
+- `Flow++.exe --compile <workshop_dir> [--out <dir>] [--no-pause] [--json]` — Transpiles `.flow` -> C++20 and builds `-O3` native binary.
+- `Flow++.exe --run <workshop_dir> [--no-pause] [--assert "<substr>"] [--json]` — Validates, compiles `-O3`, executes, captures stdout, and fails if exit code != 0 or `--assert` substring is missing.
 
 ### 3-Phase Runtime Orchestration (`flowEngine.js`)
 1. Walk reverse from `End` nodes over signal edges to confirm reachability from `Start`.
@@ -278,14 +318,14 @@ All backend actions use CEF custom scheme requests handled by `QuerryHandler.h` 
 Entrypoint: `compileFlowBundleToCpp({ definitions, graph, projectConfig, targetName })` in `x64/Debug/appData/Frontend/js/flowToCppCompiler.js`.
 
 ### Emitted 5-Section C++ Output Order
-1. **`// === 1. Total Includes ===`**: Standard headers (`<iostream>`, `<string>`, `<vector>`, `<cmath>`, `<sstream>`, `<algorithm>`, `<thread>`, `<mutex>`, `<atomic>`, `<cassert>`) + Project Properties includes + `@include` groups + `@sfunc`/`@inline`/`@code` includes + `<conio.h>` (or POSIX `termios` `getch()`).
-2. **Type & Constexpr Definitions** + **Topological `struct` Declarations**: Structs ordered so nested struct types appear before enclosing structs, plus `std::thread` & module type declarations.
+1. **`// === 1. Total Includes ===`**: Standard headers (`<iostream>`, `<string>`, `<vector>`, `<cmath>`, `<sstream>`, `<algorithm>`, `<thread>`, `<mutex>`, `<atomic>`, `<cassert>`, `<stdexcept>`, `<type_traits>`) + Project Properties includes + `@include` groups + `@sfunc`/`@inline`/`@code` includes + `<conio.h>` (only when `pauseOnExit !== false`).
+2. **Type, Parity & Constexpr Definitions** + **Topological `struct` Declarations**: Checked runtime helpers `__flow_div` / `__flow_mod` (throwing `std::runtime_error` on zero divisor), structs ordered so nested struct types appear before enclosing structs, plus `std::thread` & module type declarations.
 3. **`// === 2. Globals & Locals (LcNAME_VarName) Declarations ===`**:
    - Global variable `x` -> `Type x;`
    - LocalSpace `Local1` variable `x` -> `Type LcLocal1_x;`
    - `CreateVector` / `CreateArray` / `CreateMatrix` resolve recursive `type_in` chains (`preNodeById` / `inWireMapPre`) to exact nested `std::vector<...>` types.
-4. **`// === 3. Function Forward Declarations (no bodies) ===`**: e.g., `int hello();` emitted above `int main()`.
-5. **`// === 4. Main Program ===`**: Initializes all declared globals/locals, traverses graph control flow from `Start` (threads, loops, branches, `UseStruct` member ops, `CallFunc` including `<cassert>` dimension checks on `MatMul`/`GpuMatMul` + multiplication loops, `goto __flow_end;` on `End`, thread `.join()`, `getch(); return 0;`).
+4. **`// === 3. Function Forward Declarations (no bodies) ===`**: e.g., `int hello();`, `Divide(int, int)` / `Modulo(int, int)` with zero-divisor throws, emitted above `int main()`.
+5. **`// === 4. Main Program ===`**: Initializes all declared globals/locals, traverses graph control flow from `Start` (threads, loops, branches, `UseStruct` member ops, `CallFunc` including `std::runtime_error` dimension checks on `MatMul`/`GpuMatMul` + multiplication loops, `goto __flow_end;` on `End`, thread `.join()`, optional `getch()` when `pauseOnExit` is enabled, `return 0;`).
 6. **`// === 5. Function Definitions (below int main) ===`**: Full bodies for `CodeNode`, `FuncInit`, and `GraphFuncArea` (with `AreaVar` stack declarations emitted at function top).
 
 ### Backend Compilation (`StandaloneBuilder.h`)
@@ -357,10 +397,67 @@ call_fail.exec_out -> end_1.exec_in
 
 ## 8. AI Authoring Checklist & Hard Invariants
 
-1. **Always maintain 3 files together** (`definitions.flow`, `graph.flow`, `layout.flow`) — orphan node IDs without `@pos` default to `(0, 0)` overlapping on canvas.
-2. **Every Coding workspace run via `Start` or standalone compiler MUST have `Start` connected along valid signal edges (`sig` -> `sig`) to `End`**. GPU workspaces (`dimension=gpu`) omit `Start`/`End` and use `GetDimension` -> `EndDimension` or `GpuDispatch`.
-3. **Strict Signal Discipline**: Never wire `var_out` or `return_out` into `exec_in` or `in_N`.
-4. **Match `CreateVar` -> `UseVar`**: Never emit `UseVar` for an undeclared variable unless a matching `@var` or `CreateVar` exists in `@space` or `graph.flow`.
-5. **Preserve `@gfnode` ID prefix**: Nodes inside `GraphFuncArea` `gfa_1` MUST be named `gfa_1__<subId>` inside `definitions.flow` `@graphfunc gfa_1`, and `@wires` inside MUST use `@gfwire __entry__.pin -> ...` / `... -> __end__.pin`.
-6. **Chained Containers**: To type a container from another container/struct instance cleanly, emit `<srcId>.var_out -> <dstId>.type_in` in `@wires`; do not bloat dropdown metadata.
-7. **Matrix Operations**: Use `GpuMatMul(storeMat, matA, matB)` with explicit `@var` / `CreateMatrix` definitions. At runtime, mismatched sizes auto-resize preserving data; standalone C++ validates dimensions via `<cassert>` `assert(...)`.
+1. **Put `update` at line 1 ONLY when finished editing**: Keep line 1 as `updated` while making edits; once an operation or query is complete, write `update` on line 1 of the modified `.flow` file so Flow++ reloads cleanly and resets line 1 back to `updated`.
+2. **Optional `layout.flow` & Clean JSON Attributes**: You may omit `layout.flow` (Auto-Layout places nodes topologically) and pass unquoted JSON attributes like `params=[{"name":"x","type":"int"}]`.
+3. **Every Coding workspace run via `Start` or standalone compiler MUST have `Start` connected along valid signal edges (`sig` -> `sig`) to `End`**. GPU workspaces (`dimension=gpu`) omit `Start`/`End` and use `GetDimension` -> `EndDimension` or `GpuDispatch`.
+4. **Strict Signal Discipline**: Never wire `var_out` or `return_out` into `exec_in` or `in_N`.
+5. **Match `CreateVar` -> `UseVar`**: Never emit `UseVar` for an undeclared variable unless a matching `@var` or `CreateVar` exists in `@space` or `graph.flow`.
+6. **Child IDs inside `@graphfunc`**: Child nodes inside `@graphfunc gfa_1` should use `gfa_1__<subId>` (or bare `<subId>`, which is auto-prefixed on load), and internal wires use `@gfwire __entry__.pin -> ...` / `... -> __end__.pin`.
+7. **Chained Containers**: To type a container from another container/struct instance cleanly, emit `<srcId>.var_out -> <dstId>.type_in` in `@wires`; do not bloat dropdown metadata.
+8. **Matrix Operations & Headless Automation**: `GpuMatMul(storeMat, matA, matB)` fails explicitly on mismatched matrix dimensions by default (`AutoResize=0`) and logs CPU->OpenCL staging casts. Use `@pauseOnExit false` (or `pauseOnExit=false` in `@flow-meta`) and `Flow++.exe --validate` / `--run --no-pause --assert "..." --json` for automated testing.
+
+---
+
+## 9. Custom Types, Inspected Nodes & High-Flow GUI / SFML Architecture
+
+### 9.1 Any C++ Data Type, Structs, Classes & `Struct` Node
+Flow++ is no longer restricted to primitive scalar types (`int`, `float`, `double`, `string`, `bool`):
+- Any user-defined `@struct`, C++ `struct`/`class` inside a `@code` block, STL container (`std::vector<T>`), or external library class (`sf::RenderWindow`, `sf::RectangleShape`, `sf::Text`, `sf::Font`, etc.) can be used directly as a variable type in `@space` declarations, `CreateVar`, `InspectedValue`, and `InspectedFunc`.
+- **`Struct` Definition Node (`Struct`)**:
+  - Graph node attrs: `name="<StructName>" fieldsSpec="int x=0; float y=0"` and output pin `struct_out`.
+  - Syncs two-way with `@struct "<StructName>"` / `@field` definitions in `definitions.flow`. Users can edit fields on-node (`Fields` well + `+ Field` button) or connect `Struct.struct_out -> CreateVar.type_in` / `InspectedValue.type_in`.
+- In standalone `-O3` builds (`HeadlessRunner`), `@struct` blocks emit valid C++ `struct` definitions and custom class variables are default-constructed rather than initialized with `= 0`.
+
+### 9.2 Two-Way Pins + On-Node Input Fields & Searchable Data Type Picker
+- **Fast Git/CMake-Style CMD Shortcuts (`flow.cmd` in [dist/flow.cmd](file:///c:/Users/as885/Desktop/Programming/Apps/Flow++/FlowPP/dist/flow.cmd), project roots, & [flow.cmd](file:///c:/Users/as885/Desktop/Programming/Apps/Flow++/FlowPP/flow.cmd))**:
+  - `flow h` — Toolchain health JSON
+  - `flow ctx [dir]` — Dump active workshop context JSON (workshop dir auto-detected from `flowpp_workspace_meta.json` if omitted)
+  - `flow v` / `flow check` — Validate workshop JSON
+  - `flow b` / `flow build [dir]` — Compile `-O3` EXE
+  - `flow r` / `flow run [dir]` / `flow vr` — Validate, compile, and run (`--no-pause`) in one call
+  - `flow build from here to end` / `flow build laststop to end` (and `flow run from here to end` / `flow run laststop to end`) — Compiles/runs from selected node (`here`) or saved checkpoint (`laststop`) in `layout.flow` down to `End` (or any explicit `<fromId> to <toId>`)
+  - `flow apply "<code_or_@file>" [dir]` — Applies raw C++ structs/functions (`CodeNode`), inline statements (auto-wired before `End`), or `.flow` directives, writes `update` on line 1, updates `checkpoint`, and validates in one command!
+- **One-Call Inspection CLI**: `Flow++.exe --ai-context "<workshop_dir>" --json` dumps the active `definitions.flow` and `graph.flow` context in one fast headless call.
+- **In-IDE AI Helper (`Ctrl+Shift+A` / `AI Helper`)**: Lets users copy a workshop-aware AI prompt in one click, export `FLOWPP_AI_GUIDE.md` into projects, or paste raw C++ / `.flow` responses straight back onto the live canvas (auto-creating `CodeNode` for structs/functions or auto-wired `InlineCode` before `End`).
+- **Two-Way Pins and Fields**: Variable, inspection, call, and control nodes (`CreateVar`, `UseVar`, `Struct`, `UseStruct`, `InspectedValue`, `InspectedFunc`, `CallFunc`, `IfElse`, `ForLoop`, `WhileLoop`, `LocalSpace`, `CreateArray`/`Vector`/`Matrix`) expose BOTH **pins** on their edges AND **interactive on-node input fields** inside the node card (`#inlineNodeField`):
+  - **Unwired field**: Click directly inside a field well on the node card to type values (`Space`, `Type`, `Name`, `Value`, `Fields`, `Args`, etc.)—edits sync live two-way with the Inspector and `.flow` files.
+  - **Wired pin**: Connecting an upstream pin (`type_in`, `instance_in`, `var_in`, `space_in`, `val_in`, `arg_0`, etc.) supplies data dynamically from the wire and highlights the corresponding on-node field with a `<- source` link badge.
+  - **Automated On-Click Search Suggestions & Caret-at-End**: Clicking any input field (on-node or Inspector: `Space`, `Type`, `Name`/`Var`, `Value`/`Set`, `Func`, `Args`, `Fields`, `Op`, loop bounds) places the caret at the end of existing text and automatically opens a clean single-line suggestion popup showing all matching items (available `@space`s, dynamically parsed `@struct`/`@code`/AST header types, variables, methods/functions, or `$var`/`field =` templates), filtering dynamically as you type. Data Type and Function fields also provide a `Find` Search Picker across `Primitives`, `Structs / Classes`, `STL / Headers` (dynamically discovered from active includes, with descriptions disabled for compact scanning), and `Functions / Methods`.
+
+### 9.3 `InspectedValue`, `InspectedFunc` & `CreateVar` Reference Chaining
+- **`CreateVar` (`instance` & `type_in` pins)**: Accepts a type from its on-node `Type` field (with `Find` picker) OR via wire (`Struct.struct_out -> CreateVar.type_in`). When `CreateVar` declares a struct or class variable, its `instance` pin (`type=ref`) automatically shares that instance reference downstream (in the IDE, setting a struct/class type auto-spawns a connected `InspectedValue` node).
+- **`InspectedValue`**:
+  - Pins: `exec_in:sig`, `type_in:type`, `instance_in:ref`, `val_in:val` -> `exec_out:sig`, `ref_out:ref`, plus on-node `Type`, `Var/Ref`, and `Set` fields + live member preview.
+  - When connected via `instance_in`, no duplicate variable name is needed—it automatically inherits, inspects, and lists every member variable inside the struct/class and lets you copy/update member values by reference.
+- **`InspectedFunc`**:
+  - Pins: `exec_in:sig`, `instance_in:ref`, `arg_0:arg`, `arg_1:arg` -> `exec_out:sig`, `return_out:auto`, plus on-node `Type`, `Var`, `Func`, and `Args` fields.
+  - Search by either target type/class or function name via its on-node `Find` buttons.
+  - **Safe Dummy vs Live Mutation Rule**:
+    - If a **variable name** (`varName`) or upstream **`instance_in` wire** is present, `InspectedFunc` mutates that **real variable** in `LocalSpace` / `Global`.
+    - If **only a data type** (`varType`) is provided (no `varName`, no `instance_in`), it runs against an isolated **temporary dummy instance** (`__flow_dummy`) so local variables remain untouched.
+
+### 9.4 Prefer `@space` (`LocalSpace` / `Global`) Over Excessive `CreateVar`/`UseVar` Clutter
+**CRITICAL GRAPH-FLOW GUIDELINE FOR AI AGENTS:**
+- **Use `@space Global` and `@space LocalSpace` declarations in `definitions.flow` as your primary way to organize variables and state** (`@var window type="sf::RenderWindow" ...`), instead of spawning a separate `CreateVar` + `UseVar` graph node for every single helper variable.
+- Keep **graph nodes reserved for real execution flow** (`Start -> ... -> End`), control loops, high-level stage calls (`@code`, `InlineCode`, `CallFunc`), concurrency forks (`ThreadFork` / `Merge`), and selective `CreateVar` + `InspectedValue`/`InspectedFunc` reference inspection where visual inspection or cross-node ref-sharing adds genuine value.
+
+### 9.5 Building GUI Applications Efficiently with SFML (or Native Graphics Libs)
+When generating SFML GUI or interactive visualization apps in Flow++:
+1. **Configure Headers & Libraries Once**:
+   - Declare SFML headers via `@include sfml_hdrs "<SFML/Graphics.hpp>,<SFML/Window.hpp>"` (or Project Properties `Global Extra Include Headers`) and add `sfml-graphics`, `sfml-window`, `sfml-system` to Linked Libraries.
+2. **Place Heavy Render/UI Boilerplate Inside Modular `@code` Structs/Classes**:
+   - Put reusable UI widget structs, theme helpers, event dispatchers, and render helpers (`initWindow()`, `handleEvents()`, `renderFrame()`) cleanly inside one or two `@code` blocks (`AppState`, `UiRenderer`).
+3. **Keep State in `LocalSpace` / `Global` & Keep Canvas Topological**:
+   - Store persistent state (`AppState`, `sf::Clock`, button rects, selection index) in `LocalSpace` / `Global`, wire clean high-level signal stages (`Start -> InitGUI -> MainLoop (WhileLoop) -> Cleanup -> End`), and use `InspectedValue` / `InspectedFunc` to inspect live GUI state in **CONTROL OUTPUT** and on-node mini output strips without tangling dozens of tiny variable wires.
+4. **Separate Program Output vs Compiler Diagnostics**:
+   - Use **`CONTROL OUTPUT`** (left console) for live `std::cout` logs, frame/FPS telemetry, and node outputs, and **`TOOLCHAIN OUTPUT`** (right console) for JIT/OpenCL/C++ build verification.

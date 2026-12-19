@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export FLOWPP_HOME="${FLOWPP_HOME:-$APP_DIR}"
+exec "$APP_DIR/Flow++" "$@"

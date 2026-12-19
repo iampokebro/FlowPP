@@ -382,6 +382,10 @@ export function attachIdeEditorBehavior(nodeEl) {
         }
     };
     window.addEventListener('keydown', handleFindShortcutFullscreen);
+    const handleExitFullscreenEvent = () => {
+        if (isFullscreen) toggleFullscreen(false);
+    };
+    window.addEventListener('flowpp:exit-fullscreen', handleExitFullscreenEvent);
 
     codeArea.addEventListener('input', () => { computeFindMatches(); syncEditorVisuals(); });
     codeArea.addEventListener('scroll', () => {
@@ -448,6 +452,7 @@ export function attachIdeEditorBehavior(nodeEl) {
         destroy() {
             if (isFullscreen) toggleFullscreen(false);
             window.removeEventListener('keydown', handleFindShortcutFullscreen);
+            window.removeEventListener('flowpp:exit-fullscreen', handleExitFullscreenEvent);
         }
     };
 }

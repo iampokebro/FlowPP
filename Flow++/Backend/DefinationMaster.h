@@ -4,7 +4,12 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <sstream>
+#ifdef _WIN32
+#include <io.h>
+#include <fcntl.h>
+#endif
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -16,6 +21,8 @@
 #include "Functionlity/LoaderAbstract/LoaderAbstract.h"
 #include "Functionlity/FlyCompiler/flyCompiler.hpp"
 #include "PlatformLogs.h"
+#include "FlowValidator.h"
+#include "HeadlessRunner.h"
 
 extern FlyCompiler FC;
 extern std::string DllFolder;
@@ -306,11 +313,7 @@ inline bool isValidSpacePointer(const HandlerMasterVar& HMV, uintptr_t addr) {
 /// querry = "Call=Func&para={1, 2, 3}&type={int, float, int}&FName=Addition"
 inline std::string decodeQueryField(std::string value) {
 	if (value.empty()) return value;
-	value = CefURIDecode(value, true, static_cast<cef_uri_unescape_rule_t>(
-		UU_NORMAL | UU_SPACES |
-		UU_URL_SPECIAL_CHARS_EXCEPT_PATH_SEPARATORS |
-		UU_PATH_SEPARATORS
-	)).ToString();
+	value = urlDecodeSimple(value);
 	Replace(value, "%0A", "\n");
 	return value;
 }
@@ -346,13 +349,107 @@ inline std::string formatSehTrapMessage(unsigned long code) {
 	return oss.str();
 }
 
+struct FlowStdoutCapture {
+	std::ostringstream coutBuf;
+	std::streambuf* oldCout = nullptr;
+#ifdef _WIN32
+	int savedFd1 = -1;
+	int pipeReadFd = -1;
+	int pipeWriteFd = -1;
+	bool activeFdPipe = false;
+#endif
+
+	FlowStdoutCapture() {
+		std::cout.flush();
+		oldCout = std::cout.rdbuf(coutBuf.rdbuf());
+#ifdef _WIN32
+		std::fflush(stdout);
+		int p[2]{ -1, -1 };
+		if (_pipe(p, 65536, _O_BINARY | _O_NOINHERIT) == 0) {
+			savedFd1 = _dup(1);
+			if (_dup2(p[1], 1) == 0) {
+				pipeReadFd = p[0];
+				pipeWriteFd = p[1];
+				activeFdPipe = true;
+			} else {
+				_close(p[0]);
+				_close(p[1]);
+				if (savedFd1 >= 0) { _close(savedFd1); savedFd1 = -1; }
+			}
+		}
+#endif
+	}
+
+	~FlowStdoutCapture() {
+		restore();
+	}
+
+	std::string finish() {
+		std::string out = coutBuf.str();
+		std::cout.flush();
+		out = coutBuf.str();
+		std::string pipeOut;
+#ifdef _WIN32
+		if (activeFdPipe) {
+			std::fflush(stdout);
+			if (savedFd1 >= 0) {
+				_dup2(savedFd1, 1);
+				_close(savedFd1);
+				savedFd1 = -1;
+			} else {
+				_close(1);
+			}
+			if (pipeWriteFd >= 0) {
+				_close(pipeWriteFd);
+				pipeWriteFd = -1;
+			}
+			char tmp[1024];
+			int n = 0;
+			while ((n = _read(pipeReadFd, tmp, sizeof(tmp))) > 0) {
+				pipeOut.append(tmp, static_cast<size_t>(n));
+			}
+			if (pipeReadFd >= 0) {
+				_close(pipeReadFd);
+				pipeReadFd = -1;
+			}
+			activeFdPipe = false;
+		}
+#endif
+		if (oldCout) {
+			std::cout.rdbuf(oldCout);
+			oldCout = nullptr;
+		}
+		if (!pipeOut.empty()) {
+			if (!out.empty() && out.back() != '\n') out.push_back('\n');
+			out += pipeOut;
+		}
+		while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) {
+			out.pop_back();
+		}
+		return out;
+	}
+
+	void restore() {
+#ifdef _WIN32
+		if (activeFdPipe) {
+			std::fflush(stdout);
+			if (savedFd1 >= 0) { _dup2(savedFd1, 1); _close(savedFd1); savedFd1 = -1; }
+			else { _close(1); }
+			if (pipeWriteFd >= 0) { _close(pipeWriteFd); pipeWriteFd = -1; }
+			if (pipeReadFd >= 0) { _close(pipeReadFd); pipeReadFd = -1; }
+			activeFdPipe = false;
+		}
+#endif
+		if (oldCout) {
+			std::cout.rdbuf(oldCout);
+			oldCout = nullptr;
+		}
+	}
+};
+
 inline void defFunc(std::string& querry, std::string& respone, HandlerMasterFunction& HMF, LoaderAbstract* LA = nullptr, const std::string& astSaveFile = "") {
 
-	querry = CefURIDecode(querry, true, static_cast<cef_uri_unescape_rule_t>(
-		UU_NORMAL | UU_SPACES |
-		UU_URL_SPECIAL_CHARS_EXCEPT_PATH_SEPARATORS |
-		UU_PATH_SEPARATORS
-		)).ToString();
+	querry = urlDecodeSimple(querry);
 
 	std::string FName = ExtractPhrase(querry, "FName=");
 	std::string Space = ExtractPhrase(querry, "Space=");
@@ -365,13 +462,17 @@ inline void defFunc(std::string& querry, std::string& respone, HandlerMasterFunc
 			std::vector<std::any> params;
 			std::string result;
 		} ctx{ &mb, &lookupName, ExtractPara(querry), "" };
+		FlowStdoutCapture cap;
 		unsigned long trap = invokeSehThunk([](void* p) {
 			auto* c = static_cast<CallCtx*>(p);
 			c->result = anyToString(c->mb->Execute(*c->fn, c->params));
 		}, &ctx);
+		const std::string printed = cap.finish();
 		if (trap != 0) {
 			respone = formatSehTrapMessage(trap);
 			std::cerr << respone << "\n";
+		} else if (!printed.empty()) {
+			respone = ctx.result.empty() ? printed : (printed + "\n" + ctx.result);
 		} else {
 			respone = std::move(ctx.result);
 		}
@@ -913,8 +1014,13 @@ inline void LVarSpace(std::string& querry, std::string& response, HandlerMasterV
 		if (HMV.getStructDef(type)) {
 			std::string err;
 			if (!HMV.instantiateStruct(type, vname, sname, space.scopeId, {}, &err)) {
-				response = err.empty() ? "Struct instantiation failed" : err;
-				return;
+				// Allow arbitrary custom C++ struct/class/header datatypes (e.g. sf::RenderWindow, CodeNode structs)
+				space.createVar(vname, "struct", false);
+				{
+					std::lock_guard<std::recursive_mutex> lk(space.mtx);
+					space.stringStorage[vname] = val.empty() ? ("<" + type + ">") : val;
+					space.Handler[vname].String = space.stringStorage[vname].c_str();
+				}
 			}
 			response = "Successful";
 			return;
@@ -1488,7 +1594,8 @@ inline void executeLineInstruction(
 		}
 		src += "#if defined(_WIN32)\n#define FLOW_LINE_EXPORT __declspec(dllexport)\n#else\n#define FLOW_LINE_EXPORT __attribute__((visibility(\"default\")))\n#endif\n";
 		src += "extern \"C\" FLOW_LINE_EXPORT void " + sym +
-			"(ManagerVariable* Local = nullptr, ManagerVariable* Global = nullptr) {\nif (Local != nullptr) {\n" +
+			"(ManagerVariable* Local = nullptr, ManagerVariable* Global = nullptr) {\nif (Local != nullptr) {\n"
+			"struct __FlowOutFlush { ~__FlowOutFlush() { std::cout.flush(); std::fflush(stdout); } } __flowFlushGuard;\n" +
 			wrappedBody + "\n}\n}\n";
 
 		std::vector<std::string> dirs;
@@ -1527,10 +1634,12 @@ inline void executeLineInstruction(
 		ManagerVariableBridge* g;
 	} execCtx{ lineFn, &localBridge, &globalBridge };
 
+	FlowStdoutCapture cap;
 	unsigned long trap = invokeSehThunk([](void* p) {
 		auto* c = static_cast<LineExecCtx*>(p);
 		c->fn(c->l, c->g);
 	}, &execCtx);
+	const std::string printed = cap.finish();
 	if (trap != 0) {
 		response = formatSehTrapMessage(trap);
 		std::cerr << response << "\n";
@@ -1538,9 +1647,10 @@ inline void executeLineInstruction(
 	}
 
 	if (auto retIt = localPtr->Handler.find("Return"); retIt != localPtr->Handler.end() && retType != "void") {
-		response = formatVarValue(retIt->second);
+		const std::string retStr = formatVarValue(retIt->second);
+		response = printed.empty() ? retStr : (retStr.empty() ? printed : (printed + "\n" + retStr));
 	} else {
-		response = "Done";
+		response = printed.empty() ? "Done" : printed;
 	}
 }
 
@@ -2061,6 +2171,9 @@ inline void handleWorkspaceCommand(
 			response = "{\"ok\":false,\"error\":\"Missing target directory\"}";
 			return;
 		}
+		if (flow_ws::isAllowedFlowFileName(fileName) && fileName.size() > 5 && fileName.compare(fileName.size() - 5, 5, ".flow") == 0) {
+			content = flow_ws::setFlowSyncFlag(content, "updated");
+		}
 		if (!flow_ws::writeTextFile(targetDir / fileName, content)) {
 			response = "{\"ok\":false,\"error\":\"Failed writing file\"}";
 			return;
@@ -2150,6 +2263,9 @@ inline void handleWorkspaceCommand(
 
 		std::error_code ec;
 		fs::create_directories(targetDir, ec);
+		defs = flow_ws::setFlowSyncFlag(defs, "updated");
+		graph = flow_ws::setFlowSyncFlag(graph, "updated");
+		layout = flow_ws::setFlowSyncFlag(layout, "updated");
 		if (!flow_ws::writeTextFile(targetDir / "definitions.flow", defs) ||
 			!flow_ws::writeTextFile(targetDir / "graph.flow", graph) ||
 			!flow_ws::writeTextFile(targetDir / "layout.flow", layout)) {
@@ -2258,6 +2374,81 @@ inline void handleWorkspaceCommand(
 			"\",\"graph\":\"" + escapeJsonStr(graph) +
 			"\",\"layout\":\"" + escapeJsonStr(layout) +
 			"\",\"rootCatalog\":\"" + escapeJsonStr(rootCatalogJson) + "\"}";
+		return;
+	}
+	if (cmd == "pollLiveUpdate") {
+		std::string dirsRaw = decodeQueryField(ExtractPhrase(querry, "Dirs="));
+		std::vector<std::string> dirs;
+		{
+			std::istringstream dss(dirsRaw);
+			std::string item;
+			while (std::getline(dss, item, '|')) {
+				std::string c = trim(item);
+				if (!c.empty()) dirs.push_back(c);
+			}
+		}
+		if (dirs.empty()) {
+			dirs.push_back(flow_ws::getDebugCacheDir().generic_string());
+		}
+
+		const char* flowFiles[3] = { "definitions.flow", "graph.flow", "layout.flow" };
+		std::string updatesJson = "[";
+		bool firstUpd = true;
+		for (const std::string& rawD : dirs) {
+			fs::path dirPath = flow_ws::normalizeProjectDirPath(rawD);
+			if (dirPath.empty()) continue;
+			std::error_code ec;
+			if (!fs::exists(dirPath, ec) || !fs::is_directory(dirPath, ec)) continue;
+
+			std::vector<std::string> triggeredFiles;
+			std::string fileContents[3];
+			bool fileExists[3] = { false, false, false };
+			for (int i = 0; i < 3; ++i) {
+				fileContents[i] = flow_ws::readTextFile(dirPath / flowFiles[i], &fileExists[i]);
+				if (fileExists[i] && flow_ws::extractFlowSyncFlag(fileContents[i]) == "update") {
+					triggeredFiles.push_back(flowFiles[i]);
+				}
+			}
+			if (triggeredFiles.empty()) continue;
+
+			for (int i = 0; i < 3; ++i) {
+				if (fileExists[i]) {
+					fileContents[i] = flow_ws::setFlowSyncFlag(fileContents[i], "updated");
+					flow_ws::writeTextFile(dirPath / flowFiles[i], fileContents[i]);
+				}
+			}
+
+			if (!firstUpd) updatesJson += ",";
+			firstUpd = false;
+			updatesJson += "{\"dir\":\"" + escapeJsonStr(dirPath.generic_string()) + "\",\"triggeredFiles\":[";
+			for (size_t k = 0; k < triggeredFiles.size(); ++k) {
+				if (k > 0) updatesJson += ",";
+				updatesJson += "\"" + escapeJsonStr(triggeredFiles[k]) + "\"";
+			}
+			updatesJson += "],\"definitions\":\"" + escapeJsonStr(fileContents[0]) +
+				"\",\"graph\":\"" + escapeJsonStr(fileContents[1]) +
+				"\",\"layout\":\"" + escapeJsonStr(fileContents[2]) + "\"}";
+		}
+		updatesJson += "]";
+		response = "{\"ok\":true,\"updates\":" + updatesJson + "}";
+		return;
+	}
+	if (cmd == "health") {
+		response = flow_headless::buildHealthCheckJson();
+		return;
+	}
+	if (cmd == "validate") {
+		std::string dirParam = trim(decodeQueryField(ExtractPhrase(querry, "Dir=")));
+		if (!dirParam.empty()) {
+			const auto rep = flow_validator::validateWorkspaceDir(flow_ws::normalizeProjectDirPath(dirParam));
+			response = flow_validator::reportToJson(rep);
+			return;
+		}
+		std::string defs = decodeQueryField(ExtractPhrase(querry, "Defs="));
+		std::string graph = decodeQueryField(ExtractPhrase(querry, "Graph="));
+		std::string layout = decodeQueryField(ExtractPhrase(querry, "Layout="));
+		const auto rep = flow_validator::validateFlowStrings(defs, graph, layout);
+		response = flow_validator::reportToJson(rep);
 		return;
 	}
 	response = "{\"ok\":false,\"error\":\"Unknown workspace command\"}";
